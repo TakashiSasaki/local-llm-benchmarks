@@ -251,3 +251,14 @@ IQ3_M、mmap、CPU MoE 29層、MTP OFF、expertキャッシュ0、マイクロ�
 F16の本体KVは1,280 MiB、Q8_0は680 MiBで、いずれもCUDA0の65,536セル。試行全体の最大専用VRAMは6,791→7,389 MiB。F16の260サンプルで最小空きRAMは3.64 GiB。F16の有効ページ入力サンプルと最大値は32Kで11件・12,266ページ/秒、60Kで20件・1,732ページ/秒。いずれのリクエストも1,024ページ/秒以上が3回連続する事象は観測されなかった。F16の予熱は13.62秒、Q8_0の予熱は4.26秒で、上のリクエスト時間には含めていない。32Kと60Kで総時間の大小が逆転したため、精度の採否は別途の品質・反復で確認する。[F16の長文実測](../../runs/period-006-placement-longscreen-20261127-a-iq3m-f16-cpu29-r1-speed/summary.json) / [起動ログ](../../runs/period-006-placement-longscreen-20261127-a-iq3m-f16-cpu29-r1/logs/llama-server.log) / [メモリ時系列](../../runs/period-006-placement-longscreen-20261127-a-iq3m-f16-cpu29-r1/logs/memory.jsonl)
 
 2026-11-27、CPU MoE 30層のキャッシュOFFと、512 MiB・CPUミス担当率95%を対にした演算配置の診断を `20261127-cache95` のブロック名で予約した。補足のマイクロバッチ試験の後に起動する。[診断の収録項目](PLACEMENT_EVIDENCE.md)
+
+### MTP ONでのQ4_0値KVの長文検証
+
+IQ3_M、CPU MoE 29層、mmap、GPU上のQ8_0キー、MTP ON、expertキャッシュ0、マイクロバッチ128。値KVをQ8_0→Q4_0に変更した。各条件1回で、全4負荷のリクエストハッシュと実入力・出力数が一致し、出力トークン列は4負荷とも条件間で異なった。
+
+| 入力／出力 | Q8_0値 総時間 | Q4_0値 総時間 | Q8_0値 採用／草案 | Q4_0値 採用／草案 |
+|---|---:|---:|---:|---:|
+| 32,768／256 | 190.315 s | 190.598 s | 167／263 | 158／287 |
+| 61,440／256 | 360.315 s | 358.592 s | 154／301 | 171／249 |
+
+本体KVは680→520 MiB、草案のF16 KVは128 MiBで一致。長文試験の最大専用VRAMは7,847→7,687 MiB（160 MiB減）で、Q4_0値の255メモリサンプルでの最小空きRAMは2.54 GiB。Q4_0値の有効ページ入力サンプル数と最大値は32Kで11件・60ページ/秒、60Kで20件・524ページ/秒。60Kの生成は30.44→36.38 tok/sだった。Q4_0値の60K試行中の13:54 JST前後に保存済み記録の読み取り検証を行った。今回の1.72秒の総時間差は単発観測であり、品質確認と反復測定で評価する。[Q4_0値の長文実測](../../runs/period-006-placement-longscreen-20261127-a-iq3m-q4v-cpu29-on-r1-speed/summary.json) / [起動ログ](../../runs/period-006-placement-longscreen-20261127-a-iq3m-q4v-cpu29-on-r1/logs/llama-server.log) / [メモリ時系列](../../runs/period-006-placement-longscreen-20261127-a-iq3m-q4v-cpu29-on-r1/logs/memory.jsonl)

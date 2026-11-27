@@ -165,7 +165,9 @@ def verify(run_id, root=ROOT):
         active_windows.append(('near_limit_thinking', chat['started_monotonic'], chat['started_monotonic'] + chat['seconds']))
         native['raw_sha256'] = sha(path)
     draft = sum(row['timings'].get('draft_n', 0) for row in rows)
+    accepted = sum(row['timings'].get('draft_n_accepted', 0) for row in rows)
     assert draft == summary['draft_tokens'] and (draft > 0) == (profile['mtp'] == 'on')
+    assert accepted == summary['accepted_draft_tokens'] and 0 <= accepted <= draft
     with (parent / 'logs/memory.jsonl').open(encoding='utf-8') as file:
         samples = [json.loads(line) for line in file if line.strip()]
     minimum = min(row['available_ram_bytes'] for row in samples)
@@ -185,6 +187,7 @@ def verify(run_id, root=ROOT):
             'peak_gpu_mib': maximum, 'samples': len(samples), 'paging_samples': paging_samples, 'paging_by_request': paging,
             'moe_cache': cache, 'kv_buffers': kv, 'shutdown': cleanup.get('shutdown'), 'native_thinking': native,
             'dispatch': dispatch,
+            'speculation': {'draft_tokens': draft, 'accepted_draft_tokens': accepted, 'acceptance_rate': accepted / draft if draft else None},
             'sustained_page_inputs_observed': sustained,
             'sampled_memory_pass': minimum >= profile['minimum_available_ram_bytes'] and maximum <= profile['maximum_gpu_used_mib']}
 
