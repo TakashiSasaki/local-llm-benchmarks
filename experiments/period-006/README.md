@@ -524,3 +524,25 @@ IQ3_M、mmap、GPU Q8_0 KV、MTP OFF、論理バッチ512。CPU MoE 30層・マ�
 キャッシュの実割当は両マイクロバッチでCUDA0に511.24 MiB、ホスト側対象expertは10,758 MiB。終了コード0の統計で、`ubatch <= 8` のCPU処理ミスは256で88,162／93,193（94.60%）、512で90,614／95,766（94.62%）。ヒット率は33.36→31.52%、GPUアップロードは7,082.11→7,246.59 MiB、大きいバッチのGPU内コピーは138,299.39→73,336.31 MiB。512では95回のメモリ観測で基準を満たし、ページ入力は32K有効4件・60K有効7件で最大0ページ/秒。256のページ入力の最大は32Kで7ページ/秒、60Kで922ページ/秒だった。[256の終了時統計](../../runs/period-006-placement-longscreen-20261127-microbatch-iq3m-q8-cpu30-cache512-share95-ub256-r1/logs/llama-server.log) / [512の終了時統計](../../runs/period-006-placement-longscreen-20261127-microbatch-iq3m-q8-cpu30-cache512-share95-ub512-r1/logs/llama-server.log) / [512のメモリ時系列](../../runs/period-006-placement-longscreen-20261127-microbatch-iq3m-q8-cpu30-cache512-share95-ub512-r1/logs/memory.jsonl)
 
 マイクロバッチ512の2構成では、30層キャッシュ構成が4,096入力と2,048出力、29層キャッシュOFFが32Kと60Kで速かった。30層キャッシュ構成の指数は29層キャッシュOFFより2.72%小さい。両構成の差にはexpertの配置層数も含まれる。品質・境界を満たす候補で反復し、既定の同等判定とメモリ余裕を適用する。[29層キャッシュOFFの生データ](../../runs/period-006-placement-longscreen-20261127-microbatch-iq3m-q8-cpu29-ub512-r1-speed/summary.json) / [採用基準](PLAN.md)
+
+### マイクロバッチ256でのMTPと値KVの長文比較
+
+IQ3_M、CPU MoE 29層、mmap、マイクロバッチ256、expertキャッシュ0、GPU上のQ8_0キー。各負荷・条件1回。4負荷のリクエストハッシュと実入出力数を照合し、3条件の生成トークン列は4負荷すべてで互いに異なった。OFFは当初の行列、ONは補足行列で実施し、行列ごとに同一の128対照を計測した。時間は秒。
+
+| MTP／値KV | 4,096／256 | 32,768／256 | 61,440／256 | 128／2,048 | 61,440入力の生成速度 | 長文の最大VRAM | 長文の最小空きRAM |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| OFF／Q8_0 | 20.241 | 116.791 | 209.164 | 55.960 | 30.36 tok/s | 6,801 MiB | 3.77 GiB |
+| ON／Q8_0 | 20.344 | 116.420 | 210.294 | 60.759 | 30.85 tok/s | 7,851 MiB | 3.22 GiB |
+| ON／Q4_0 | 21.122 | 114.017 | 209.630 | 60.842 | 34.36 tok/s | 7,691 MiB | 3.14 GiB |
+
+Q8_0のMTP OFF→ONでは、60Kの生成は30.36→30.85 tok/s、TTFTは200.76→202.02秒、総時間は1.13秒延びた。2,048出力では総時間が4.80秒延びた。MTP ONのQ8_0値→Q4_0値では、草案の採用数／候補数が32Kで158／286→172／247、60Kで156／296→164／268。60KのTTFTは202.02→202.21秒、総時間は0.66秒短縮した。[Q8_0値のMTP応答](../../runs/period-006-placement-longscreen-20261127-microbatch-iq3m-q8-cpu29-on-ub256-r1-speed/summary.json) / [Q4_0値のMTP応答](../../runs/period-006-placement-longscreen-20261127-microbatch-iq3m-q4v-cpu29-on-ub256-r1-speed/summary.json)
+
+両ON構成で草案のF16 KVは128 MiB。本体KVはQ8_0値で680 MiB、Q4_0値で520 MiBとなり、最大専用VRAMも同じ160 MiBだけ減った。Q4_0値の153メモリサンプルでは、負荷中のページ入力は32K有効7件・最大38ページ/秒、60K有効11件・最大328ページ/秒。Q8_0値は155サンプルで32K有効7件・60K有効12件、いずれも最大0ページ/秒。Q8_0値の32K試験中に直前の測定の保存処理を行い、コミットは18:19:54 JST。[Q8_0値の起動ログ](../../runs/period-006-placement-longscreen-20261127-microbatch-iq3m-q8-cpu29-on-ub256-r1/logs/llama-server.log) / [Q4_0値の起動ログ](../../runs/period-006-placement-longscreen-20261127-microbatch-iq3m-q4v-cpu29-on-ub256-r1/logs/llama-server.log)
+
+### 2つの配置行列から選んだ境界試験の優先候補
+
+2026-11-27 18:30:09 JSTに補足行列の9構成すべてが長文試験を完走した。両行列の共通対照で起動条件と4負荷のリクエストハッシュを照合し、各構成を同じ行列の128対照で正規化した。当初16構成と補足9構成から、共通対照を一つにまとめた24構成がサンプル上のメモリ基準を満たした。最初の境界試験は4負荷の総合最速、負荷別の最速、共通対照を重複なく選んだ。[当初の長文全件](../../runs/period-006-placement-longscreen-20261127-a/summary.json) / [補足の長文全件](../../runs/period-006-placement-longscreen-20261127-microbatch/summary.json) / [選定ルール](PLAN.md)
+
+1. `iq3m-q8-cpu30-cache512-share95-ub512`。4負荷の遅延指数0.4889で総合首位。4,096入力／256出力と128入力／2,048出力で最短。
+2. `iq3m-q8-cpu29-ub512`。遅延指数0.5025。32,768入力／256出力と61,440入力／256出力で最短。
+3. `iq3m-q8-cpu29-off`。両行列の共通対照。
