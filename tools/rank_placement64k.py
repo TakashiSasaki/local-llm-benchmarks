@@ -127,6 +127,7 @@ def aggregate(rows):
         measures[case] = {'seconds': statistics.median(row['seconds'] for row in samples),
                           'ttft': statistics.median(row['ttft'] for row in samples),
                           'seconds_range': [min(row['seconds'] for row in samples), max(row['seconds'] for row in samples)],
+                          'seconds_by_repeat': {repeat: evidence['cases'][case]['seconds'] for repeat, evidence in rows},
                           'prefill_tok_s': statistics.median(row['timings']['prompt_per_second'] for row in samples),
                           'decode_tok_s': statistics.median(row['timings']['predicted_per_second'] for row in samples)}
     return measures
@@ -153,28 +154,36 @@ def rank(confirms, limits, qualities, reference, quality_reference):
                 evidence = verify(cell['run'])
                 near = evidence['cases'].get('near_limit')
                 native = evidence.get('native_thinking')
-                if (near and native and near['quality']['passed'] and native['passed']
-                        and evidence['sampled_memory_pass'] and profile(cell['run']) == recipe):
+                if (near and native and near['quality']['passed'] and native['passed'] and evidence['sampled_memory_pass']
+                        and evidence['paging_samples'] >= 3 and evidence['sustained_page_inputs_observed'] is False
+                        and profile(cell['run']) == recipe):
                     successful.append(cell['run'])
             assert successful, 'No passing boundary retrieval, native thinking and memory check for this profile'
             scores = quality(qualities.get(candidate, []), recipe)
+            quality_result = {}
             for (suite, mode), score in scores.items():
                 assert score['requests'] == control[suite, mode]['requests'], f'{suite}/{mode} quality requests differ'
-                assert score['passed'] >= control[suite, mode]['passed'] - QUALITY_GATES[suite][1], f'{suite}/{mode} outside quality margin'
+                delta = score['passed'] - control[suite, mode]['passed']
+                assert delta >= -QUALITY_GATES[suite][1], f'{suite}/{mode} outside quality margin'
+                quality_result[f'{suite}/{mode}'] = {key: value for key, value in score.items() if key != 'requests'}
+                quality_result[f'{suite}/{mode}']['delta_from_reference'] = delta
             measures = aggregate(rows)
             index = math.prod(measures[case]['seconds'] / baseline[case]['seconds'] for case in WORKLOADS) ** (1 / len(WORKLOADS))
             ranking.append({'candidate': candidate, 'relative_latency': index, 'medians': measures,
                             'min_ram_bytes': min(evidence['min_ram_bytes'] for _, evidence in rows),
                             'peak_gpu_mib': max(evidence['peak_gpu_mib'] for _, evidence in rows),
                             'capacity_runs': successful, 'confirmation_runs': [evidence['run'] for _, evidence in rows],
-                            'quality': {f'{suite}/{mode}': {key: value for key, value in score.items() if key != 'requests'}
-                                        for (suite, mode), score in scores.items()}})
+                            'quality': quality_result})
             qualified_rows[candidate] = rows
         except (AssertionError, KeyError, OSError, ValueError) as exc:
             excluded[candidate] = str(exc) or type(exc).__name__
     ranking.sort(key=lambda row: row['relative_latency'])
     recommendation = None
+    workload_fastest = {}
     if ranking:
+        for case in WORKLOADS:
+            leader = min(ranking, key=lambda row: row['medians'][case]['seconds'])
+            workload_fastest[case] = {'candidate': leader['candidate'], 'median_seconds': leader['medians'][case]['seconds']}
         best = ranking[0]
         comparable = [best]
         for row in ranking[1:]:
@@ -188,7 +197,7 @@ def rank(confirms, limits, qualities, reference, quality_reference):
         recommendation = {'candidate': winner['candidate'], 'nominal_fastest': best['candidate'],
                           'near_tie_candidates': [row['candidate'] for row in comparable]}
     return {'reference': reference, 'quality_reference': quality_reference, 'ranking': ranking,
-            'excluded': excluded, 'recommendation': recommendation}
+            'excluded': excluded, 'recommendation': recommendation, 'workload_fastest': workload_fastest}
 
 
 if __name__ == '__main__':

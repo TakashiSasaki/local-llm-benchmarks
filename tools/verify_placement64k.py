@@ -30,6 +30,21 @@ def moe_cache_evidence(log):
     return {'allocations': allocations, 'shutdown_counters': counts}
 
 
+def paging_evidence(memory, windows):
+    detailed = [sample for sample in memory if 'windows_counters' in sample]
+    results = {}
+    for case, start, end in windows:
+        counts = [(sample['windows_counters'] or {}).get('pages_input_per_second')
+                  for sample in detailed if start <= sample['monotonic'] <= end]
+        observed = [count for count in counts if count is not None]
+        high = [count is not None and count >= 1024 for count in counts]
+        sustained = any(all(high[index:index + 3]) for index in range(len(high) - 2))
+        results[case] = {'valid_samples': len(observed), 'missing_samples': len(counts) - len(observed),
+                         'peak_pages_per_second': max(observed) if observed else None,
+                         'sustained': sustained if observed else None}
+    return results
+
+
 def verify_workload(dataset, rows):
     stage = dataset['stage']
     path = fixture_path(stage)
@@ -98,7 +113,7 @@ def verify(run_id, root=ROOT):
                                  'output_token_sha256': hashlib.sha256(json.dumps(output_tokens).encode()).hexdigest(),
                                  'raw_sha256': sha(child / 'raw' / (row['id'] + '.json'))}
             if 'started_monotonic' in raw:
-                active_windows.append((raw['started_monotonic'], raw['started_monotonic'] + raw['seconds']))
+                active_windows.append((row['id'], raw['started_monotonic'], raw['started_monotonic'] + raw['seconds']))
     native = None
     if dataset.get('native_thinking'):
         assert dataset['stage'] == 'capacity'
@@ -112,7 +127,7 @@ def verify(run_id, root=ROOT):
             assert chat['response']['model'] == props['model_alias']
         native = native_result(chat, dataset['fixture']['expected'])
         assert native == load(child / 'summaries/native_thinking.json') == summary['native_thinking']
-        active_windows.append((chat['started_monotonic'], chat['started_monotonic'] + chat['seconds']))
+        active_windows.append(('near_limit_thinking', chat['started_monotonic'], chat['started_monotonic'] + chat['seconds']))
         native['raw_sha256'] = sha(path)
     draft = sum(row['timings'].get('draft_n', 0) for row in rows)
     assert draft == summary['draft_tokens'] and (draft > 0) == (profile['mtp'] == 'on')
@@ -122,16 +137,15 @@ def verify(run_id, root=ROOT):
     maximum = max(row['gpu_used_mib'] for row in samples if row['gpu_used_mib'] is not None)
     saved = load(parent / 'summaries/memory.json')
     assert minimum == saved['minimum_available_ram_bytes'] and maximum == saved['peak_gpu_used_mib_system_total']
-    counters = [sample['windows_counters'] for sample in samples
-                if sample.get('windows_counters') and any(start <= sample['monotonic'] <= end for start, end in active_windows)]
-    high = [item['pages_input_per_second'] >= 1024 for item in counters if item['pages_input_per_second'] is not None]
-    sustained = any(all(high[index:index + 3]) for index in range(len(high) - 2))
+    paging = paging_evidence(samples, active_windows)
+    paging_samples = sum(row['valid_samples'] for row in paging.values())
+    sustained = any(row['sustained'] for row in paging.values()) if paging_samples else None
     cache = moe_cache_evidence((parent / 'logs/llama-server.log').read_text(encoding='utf-8', errors='replace'))
     return {'run': run_id, 'stage': dataset['stage'], 'cases': result, 'min_ram_bytes': minimum,
             'model_sha256': model['sha256'], 'runtime_sha256': runtime['sha256'], 'fixture_sha256': dataset['sha256'],
-            'peak_gpu_mib': maximum, 'samples': len(samples), 'paging_samples': len(high),
+            'peak_gpu_mib': maximum, 'samples': len(samples), 'paging_samples': paging_samples, 'paging_by_request': paging,
             'moe_cache': cache, 'shutdown': cleanup.get('shutdown'), 'native_thinking': native,
-            'sustained_page_inputs_observed': sustained if high else None,
+            'sustained_page_inputs_observed': sustained,
             'sampled_memory_pass': minimum >= profile['minimum_available_ram_bytes'] and maximum <= profile['maximum_gpu_used_mib']}
 
 

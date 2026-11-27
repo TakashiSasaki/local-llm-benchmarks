@@ -56,6 +56,16 @@ class PlacementEvidence(unittest.TestCase):
         with self.assertRaises(AssertionError):
             verifier.moe_cache_evidence(shutdown.replace('(6 on', '(13 on'))
 
+    def test_paging_streak_cannot_bridge_requests_or_missing_samples(self):
+        counters = {1: 2048, 2: 2048, 3: 2048, 4: None, 5: 2048, 6: 2048, 7: 2048}
+        log = [{'monotonic': time, 'windows_counters': {'pages_input_per_second': rate} if rate else None}
+               for time, rate in counters.items()]
+        result = verifier.paging_evidence(log, [('first', 1, 2), ('second', 3, 6), ('third', 7, 7)])
+        self.assertEqual([row['valid_samples'] for row in result.values()], [2, 3, 1])
+        self.assertEqual(result['second']['missing_samples'], 1)
+        self.assertFalse(any(row['sustained'] for row in result.values()))
+        self.assertTrue(verifier.paging_evidence(log, [('single', 5, 7)])['single']['sustained'])
+
     def test_native_capacity_requires_reasoning_final_json_and_shared_budget(self):
         fixture = load(FIXTURE)
         request = native_request('qwen', fixture, 2)
@@ -99,11 +109,14 @@ class PlacementEvidence(unittest.TestCase):
              mock.patch.object(ranking, 'profile', side_effect=lambda run: (run,)), \
              mock.patch.object(ranking, 'quality', side_effect=quality), \
              mock.patch.object(ranking, 'verify', return_value={'cases': {'near_limit': {'quality': {'passed': True}}},
-                                                               'sampled_memory_pass': True, 'native_thinking': {'passed': True}}):
+                                                               'sampled_memory_pass': True, 'native_thinking': {'passed': True},
+                                                               'paging_samples': 6, 'sustained_page_inputs_observed': False}):
             result = ranking.rank({key: candidates[key] for key in ('base', 'fast')}, candidates, candidates, 'base', 'control')
 
         self.assertEqual(result['recommendation']['candidate'], 'base')
         self.assertIn('quality requests differ', result['excluded']['fast'])
+        self.assertEqual(result['workload_fastest']['long'], {'candidate': 'base', 'median_seconds': 10})
+        self.assertEqual(result['ranking'][0]['medians']['short']['seconds_by_repeat'], dict.fromkeys(range(5), 10))
 
     def test_long_screen_carries_slower_short_cells_to_the_long_comparison(self):
         dataset = {'stage': 'longscreen', 'fixture': load(FIXTURE), 'sha256': sha(FIXTURE), 'repeat': 0}
