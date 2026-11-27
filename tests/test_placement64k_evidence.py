@@ -6,7 +6,10 @@ from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
+sys.path.insert(0, str(ROOT / 'scripts'))
 import rank_placement64k as ranking
+import run_placement64k as runner
+import verify_placement64k as verifier
 from verify_placement64k import FIXTURE, load, sha, verify_workload
 
 
@@ -44,3 +47,22 @@ class PlacementEvidence(unittest.TestCase):
 
         self.assertEqual(result['recommendation']['candidate'], 'base')
         self.assertIn('quality requests differ', result['excluded']['fast'])
+
+    def test_long_screen_carries_slower_short_cells_to_the_long_comparison(self):
+        dataset = {'stage': 'longscreen', 'fixture': load(FIXTURE), 'sha256': sha(FIXTURE), 'repeat': 0}
+        rows = [{'id': 'warmup', 'input': 128, 'output': 64},
+                {'id': 'medium', 'input': 32768, 'output': 256},
+                {'id': 'long', 'input': 61440, 'output': 256}]
+        verify_workload(dataset, rows)
+        matrix = {'candidates': {'slow': {}, 'fast': {}, 'failed': {}}}
+        completed = {'status': 'complete', 'config': {'stage': 'triage', 'matrix': matrix}}
+        cells = [{'candidate': label, 'run': label, 'status': 'failed' if label == 'failed' else 'complete'}
+                 for label in matrix['candidates']]
+        measurements = [{'stage': 'triage', 'sampled_memory_pass': False},
+                        {'stage': 'triage', 'sampled_memory_pass': True}]
+        with mock.patch.object(runner, 'validate_run', return_value=completed), \
+             mock.patch.object(runner, 'load', return_value={'cells': cells}), \
+             mock.patch.object(verifier, 'verify', side_effect=measurements) as verify:
+            admission = runner.admit_longscreen('period-006-test', matrix)
+        self.assertEqual([row['candidate'] for row in admission if row['admitted']], ['slow', 'fast'])
+        self.assertEqual([call.args[0] for call in verify.call_args_list], ['slow', 'fast'])

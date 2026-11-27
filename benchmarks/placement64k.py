@@ -51,6 +51,7 @@ def collect(path, endpoint, model, stage, repeat):
     cases = {
         'screen': [fixture['near_limit'], *timing],
         'triage': [timing[0], timing[-1]],
+        'longscreen': timing[1:3],
         'capacity': [fixture['near_limit']],
         'confirmation': list(timing),
     }[stage]

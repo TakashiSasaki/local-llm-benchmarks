@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / 'src'))
-from local_llm_benchmarks.study import ROOT, create_run, load, now, save, sha, snapshot_sources
+from local_llm_benchmarks.study import ROOT, create_run, load, now, resolve_run, save, sha, snapshot_sources, validate_run
 
 MATRIX = ROOT / 'experiments/period-006/configs/placement-matrix-v1.json'
 
@@ -50,10 +50,39 @@ def recipe(matrix, name):
     return profile, matrix['model_manifests'][entry.get('model', 'iq3m')], entry.get('mtp', 'off'), entry.get('load_mode', 'mmap'), entry.get('cpu_moe', 29)
 
 
-def run(block, stage, names, repeats):
+def admit_longscreen(block, matrix):
+    """Keep every valid triage completion so a short-latency rank cannot prune a long winner."""
+    sys.path.insert(0, str(ROOT / 'tools'))
+    from verify_placement64k import verify
+
+    path = resolve_run(block)
+    manifest = validate_run(path)
+    assert manifest['status'] == 'complete' and manifest['config']['stage'] == 'triage', block
+    assert manifest['config']['matrix'] == matrix, 'Long screening must use the measured matrix'
+    admission = []
+    for cell in load(path / 'summary.json')['cells']:
+        row = {'candidate': cell['candidate'], 'run': cell['run'], 'triage_status': cell['status']}
+        if cell['status'] == 'complete':
+            evidence = verify(cell['run'])
+            assert evidence['stage'] == 'triage'
+            row.update(admitted=True, sampled_memory_pass=evidence['sampled_memory_pass'])
+        else:
+            row.update(admitted=False, reason='Triage did not complete')
+        admission.append(row)
+    assert len({row['candidate'] for row in admission}) == len(admission), 'Expected one triage cell per candidate'
+    return admission
+
+
+def run(block, stage, names, repeats, triage_block=None):
     matrix = load(MATRIX)
-    names = names or list(matrix['candidates'])
-    if len(set(names)) != len(names) or any(name not in matrix['candidates'] for name in names):
+    if triage_block and (stage != 'longscreen' or names is not None or repeats != 1):
+        raise ValueError('A triage-derived longscreen uses its own candidate list and one pass')
+    admission = admit_longscreen(triage_block, matrix) if triage_block else None
+    if admission is not None:
+        names = [row['candidate'] for row in admission if row['admitted']]
+    elif names is None:
+        names = list(matrix['candidates'])
+    if not names or len(set(names)) != len(names) or any(name not in matrix['candidates'] for name in names):
         raise ValueError('Select unique candidates from the matrix')
     if repeats < 1 or not re.fullmatch(r'[a-z0-9-]+', block):
         raise ValueError('Use a unique lowercase block ID and a positive repeat count')
@@ -67,6 +96,8 @@ def run(block, stage, names, repeats):
         order.extend({'candidate': name, 'repeat': rep, 'run': f'{queue_id}-{name}-r{rep + 1}', 'status': 'queued'} for name in ordered)
     path = create_run('Qwen 64K placement ' + stage, 'placement64k-block', run_id=queue_id,
                       period='period-006', config={'matrix': matrix, 'stage': stage, 'order': order})
+    if admission is not None:
+        save(path / 'configs/admission.json', {'triage_run': triage_block, 'cells': admission})
     if quality_preflight:
         save(path / 'configs/quality-preflight.json', quality_preflight)
     snapshot_sources(path)
@@ -110,8 +141,9 @@ def run(block, stage, names, repeats):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--block', required=True)
-    parser.add_argument('--stage', choices=['triage', 'capacity', 'screen', 'confirmation', 'quality'], required=True)
+    parser.add_argument('--stage', choices=['triage', 'longscreen', 'capacity', 'screen', 'confirmation', 'quality'], required=True)
     parser.add_argument('--candidate', action='append')
     parser.add_argument('--repeats', type=int, default=1)
+    parser.add_argument('--triage-block', help='Extend every verified completion of this finished triage block to the longscreen')
     args = parser.parse_args()
-    run(args.block, args.stage, args.candidate, args.repeats)
+    run(args.block, args.stage, args.candidate, args.repeats, args.triage_block)
