@@ -114,3 +114,23 @@ CPU配置の試行では `--no-kv-offload` により、F16 KV 1,280 MiBと再帰
 
 - [CPU KVの速度](../../runs/period-006-placement-triage-20261127-a-iq3m-f16-cpu-kv-r1-speed/summary.json) / [CPU割当の起動ログ](../../runs/period-006-placement-triage-20261127-a-iq3m-f16-cpu-kv-r1/logs/llama-server.log)
 - [キャッシュ256 MiBの速度](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cache256-r1-speed/summary.json) / [キャッシュ割当の起動ログ](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cache256-r1/logs/llama-server.log)
+
+### expertキャッシュ512 MiBとミスのCPU担当率
+
+IQ3_M、CPU MoE 30層、mmap、GPU Q8_0/Q8_0 KV、MTP OFF、マイクロバッチ128。キャッシュOFFと512 MiB指定でCPU担当率0%、50%、95%の4件を各1回比較した。2負荷のリクエストハッシュ、固定入出力数、プロセス終了を生データと照合した。
+
+| キャッシュ | ミスのCPU担当率設定 | 4,096入力／256出力 | 128入力／2,048出力 | 長い生成のdecode | 最小空きRAM | 最大専用VRAM |
+|---|---:|---:|---:|---:|---:|---:|
+| OFF | — | 29.966 s | 60.137 s | 34.46 tok/s | 3.44 GiB | 6,463 MiB |
+| 512 MiB | 0% | 31.980 s | 64.841 s | 31.95 tok/s | 3.57 GiB | 6,997 MiB |
+| 512 MiB | 50% | 30.561 s | 55.458 s | 37.44 tok/s | 3.55 GiB | 7,001 MiB |
+| 512 MiB | 95% | 29.765 s | 50.055 s | 41.53 tok/s | 3.36 GiB | 7,001 MiB |
+
+キャッシュ有効の3件はホスト側expert 10,758 MiBに対し、CUDA0に511.24 MiBを確保した。キャッシュOFFに対して95%設定では長い生成の総時間が10.08秒（16.8%）縮まり、専用VRAMピークが538 MiB増えた。短文総時間の差は0.20秒。CPU担当率は設定値で、これらの試行は実際のヒット数・CPUミス処理数を出す正常終了経路の導入前に実行した。
+
+温度0、同一の入力トークン列でも、出力はキャッシュOFFと途中から分岐した。OFFと共有する先頭トークン数は0%／50%／95%の順に、短文で124／93／75、長い生成で11／166／154。生成長は一致するが、選ばれる後続トークンやexpertが測定時間に影響する可能性がある。確認時は別の固定入力を使い、性能と品質を測る。`tools/verify_placement64k.py` は応答のトークン列から再計算したSHA-256も返す。
+
+- [キャッシュOFF](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu30-off-r1-speed/summary.json)
+- [512 MiB・0%の速度](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu30-cache512-r1-speed/summary.json) / [割当ログ](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu30-cache512-r1/logs/llama-server.log)
+- [512 MiB・50%の速度](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu30-cache512-share50-r1-speed/summary.json) / [割当ログ](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu30-cache512-share50-r1/logs/llama-server.log)
+- [512 MiB・95%の速度](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu30-cache512-share95-r1-speed/summary.json) / [割当ログ](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu30-cache512-share95-r1/logs/llama-server.log)

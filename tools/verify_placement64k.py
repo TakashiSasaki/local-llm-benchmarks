@@ -94,6 +94,7 @@ def verify(run_id, root=ROOT):
         if row['id'] != 'warmup':
             result[row['id']] = {**row, 'prompt_sha256': hashlib.sha256(json.dumps(request['prompt']).encode()).hexdigest(),
                                  'request_sha256': hashlib.sha256(json.dumps(request, sort_keys=True).encode()).hexdigest(),
+                                 'output_token_sha256': hashlib.sha256(json.dumps(output_tokens).encode()).hexdigest(),
                                  'raw_sha256': sha(child / 'raw' / (row['id'] + '.json'))}
             if 'started_monotonic' in raw:
                 active_windows.append((raw['started_monotonic'], raw['started_monotonic'] + raw['seconds']))
