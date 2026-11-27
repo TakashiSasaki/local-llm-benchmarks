@@ -633,3 +633,16 @@ Thinking ONは同じ起動で実行した。両構成で同一のチャットリ
 全20件で思考欄を観測し、すべて `stop` で終了。出力上限到達、最終コードの欠落、サーバーの出力パーサーエラーは0件。出力は最小379・中央値2,551.5・最大6,064トークン。リクエスト時間は中央値69.55秒、合計1,435.97秒。[採点器の記録](../../runs/period-006-placement-quality-20261127-firstverified-iq3m-q8-cpu29-ub512-r1-humaneval-on/configs/grader-policy.json) / [基準解の結果](../../runs/period-006-placement-quality-20261127-firstverified-iq3m-q8-cpu29-ub512-r1-humaneval-on/configs/canonical-controls.json)
 
 4条件の正答数はBFCL Thinking OFF／ONが72／80、70／80、HumanEval OFF／ONが19／20、20／20。対照との差は順に−2、−2、+1、+1問で、**4条件すべて品質基準を通過**した。64K境界試験とモデルハッシュ、実行ファイル、起動引数、MTP OFFを照合した。2,459メモリサンプルで最大専用VRAMは6,887 MiB、最小空きRAMは2.09 GiBで、2 GiBの基準まで約89 MiBだった。2.25 GiB未満は3サンプル、保護停止は0件。反復測定の品質・境界条件を満たした。次の試行は同じ29層・キャッシュなしでマイクロバッチ128の共通対照。[4条件の集計](../../runs/period-006-placement-quality-20261127-firstverified-iq3m-q8-cpu29-ub512-r1/summary.json) / [メモリ時系列](../../runs/period-006-placement-quality-20261127-firstverified-iq3m-q8-cpu29-ub512-r1/logs/memory.jsonl) / [サーバーの終了記録](../../runs/period-006-placement-quality-20261127-firstverified-iq3m-q8-cpu29-ub512-r1/configs/cleanup.json) / [境界試験](../../runs/period-006-placement-capacity-20261127-firstverified-iq3m-q8-cpu29-ub512-r1-speed/summary.json)
+
+### 正答して自然終了した品質応答の所要時間
+
+Q4_K_M・F16対照、IQ3_M 30層・キャッシュ512 MiB、IQ3_M 29層・キャッシュなしの3起動で、モデル別名を除く設問リクエストのハッシュを照合した。各条件で3構成すべてが正答し、出力が `stop` または `tool_calls` で終了して使用量を取得できた設問に絞った。秒と生成トークン数は各構成の中央値。最後の列は同じ設問で30層構成の秒数を29層構成の秒数で割り、その比の中央値を取った値と、30層構成が速かった設問数。各設問は各構成で1回。[Q4_K_Mの4条件](../../runs/period-006-placement-quality-20261127-q4-pinned-q4-f16-cpu32-pinned-r1/summary.json) / [30層・キャッシュありの4条件](../../runs/period-006-placement-quality-20261127-firstverified-iq3m-q8-cpu30-cache512-share95-ub512-r1/summary.json) / [29層・キャッシュなしの4条件](../../runs/period-006-placement-quality-20261127-firstverified-iq3m-q8-cpu29-ub512-r1/summary.json)
+
+| 品質負荷 | 共通の設問数 | Q4_K_M対照（秒／出力） | IQ3_M 30層・キャッシュあり（秒／出力） | IQ3_M 29層・キャッシュなし（秒／出力） | 30層÷29層の対応中央値、30層が速かった数 |
+|---|---:|---:|---:|---:|---:|
+| BFCL Thinking OFF | 70 | 5.50／64.5 | 3.58／71 | 3.53／64.5 | 0.974、54／70 |
+| BFCL Thinking ON | 67 | 22.48／670 | 12.34／404 | 15.80／531 | 0.939、48／67 |
+| HumanEval Thinking OFF | 18 | 5.88／181.5 | 5.53／181 | 6.07／184 | 0.937、18／18 |
+| HumanEval Thinking ON | 19 | 54.85／2,029 | 49.42／1,962 | 72.18／2,658 | 0.802、15／19 |
+
+HumanEval Thinking ONでは両IQ3_M構成が20／20で、3構成に共通して正答した19問では30層・キャッシュありが設問ごとの時間比の中央値で約19.8%短かった。30層構成はCPU側へ置くexpertの層数とキャッシュ設定が異なり、Thinking ONの出力長も変わった。この比較は自然に終わった正答例の所要時間を示す。各構成の上限到達・誤答は全件集計に保存した。採用時の速度順位は独立した入力・固定出力長での反復に基づく。[速度の評価手順](PLAN.md)
