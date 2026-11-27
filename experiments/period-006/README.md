@@ -790,3 +790,12 @@ Thinking ONは64,452入力、303出力、合計64,755トークンで3値が完�
 05:16:33 JST、7構成を計画に従ってBFCL・HumanEvalのThinking OFF／ONに送った。最初はIQ3_Mの26層・キャッシュなし。速度順位は境界と品質を通過した起動プロファイルの確認用4負荷・独立5回から再計算する。
 
 7構成と先行のIQ3_M・29層・マイクロバッチ512の境界対照で、fixtureのSHA-256と、モデル別名を除く固定長・Thinking ON両方のリクエストを照合した。境界データの複製・照合は05:17:43〜05:18:05 JSTで、IQ3_Mの26層・キャッシュなしの品質試験起動と重なった。
+
+
+### 追加構成の品質試験の途中経過
+
+2026-11-28 05:18:50 JST、IQ3_M・CPU MoE 26層・キャッシュなしの最初のBFCL Thinking OFFが保護停止した。上限7,932 MiBに対し、専用VRAM 7,939 MiBが終了前の4サンプルで記録された。空きRAMの最小値は4.20 GiB。BFCLは34件の生記録が残り、4条件を完走する品質基準には到達していない。先に行った同一プロファイルの境界試験では専用VRAM最大7,903 MiBだった。境界データの複製・照合を同じ品質起動中の05:17:43〜05:18:05 JSTに行っており、Gitコミットもこの起動と重なった。[保護停止の記録](../../runs/period-006-placement-quality-20261128-ub512-followup-iq3m-q8-cpu26-ub512-r1/configs/cleanup.json) / [専用VRAMとRAMの時系列](../../runs/period-006-placement-quality-20261128-ub512-followup-iq3m-q8-cpu26-ub512-r1/logs/memory.jsonl) / [BFCL部分データ](../../runs/period-006-placement-quality-20261128-ub512-followup-iq3m-q8-cpu26-ub512-r1-bfcl-off/manifest.json) / [パスの匿名化](../../publication/period-006-placement-quality-20261128-ub512-followup-iq3m-q8-cpu26-ub512-r1-redactions.json)
+
+続くIQ3_M・CPU MoE 29層・キャッシュなし・`load-mode none` はBFCL Thinking OFFの全80問を完走し、72問正答。モデル別名を除くリクエストはQ4_K_M対照、同じ29層・マイクロバッチ512のmmapと全件一致し、固定採点器で全生応答を再採点した。mmapとは全80問の合否が一致。両構成が正答した72問で `none` の時間比の対応中央値は0.965、短かったのは64問。Q4_K_M対照との両者正答は71問、`none` のみ正答1問、対照のみ正答3問。出力上限到達は0件。Thinking ONとHumanEvalの2条件は別に確認する。[スコア](../../runs/period-006-placement-quality-20261128-ub512-followup-iq3m-q8-cpu29-none-ub512-r1-bfcl-off/summary.json) / [問題別の採点](../../runs/period-006-placement-quality-20261128-ub512-followup-iq3m-q8-cpu29-none-ub512-r1-bfcl-off/summaries/bfcl-cases.json)
+
+今回の品質途中経過の複製・検証は05:44:02〜05:44:12 JSTで、ピン留め29層のThinking ONと重なった。
