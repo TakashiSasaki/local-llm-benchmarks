@@ -13,4 +13,20 @@ Windowsのtufa15で、1スロット65,536トークンを保持したQwen3.6-35B-
 
 探索run `period-006-iq3m-q8-cpu29-mtp-on-screen-20261127` は、b12751、IQ3_M、Q8_0 K/V、CPU MoE 29層、mmap、expertキャッシュ0、MTP ONで、65,536トークンの1スロットを確認した。64,512入力から768出力を394.64秒で収録し、先頭・中央・末尾の3値を完全一致で抽出。TTFTは372.85秒、MTPは745 draft中518を採用した。入力キャッシュ0、予期した固定出力上限で終了、トランケーションなし。11:47 JST時点で取得した235メモリサンプルの最小空きRAMは2.43 GiB、最大専用VRAMは7,847 MiB。
 
-生データ `raw/near_limit.json` のSHA-256は `2f3300e6afdc4ed1373c3ab43ea8ce1048000b715208795aa511649f0636e410`。元runは収集中のため実験用作業ツリー `.local/period-006-clean/runs/` にある。時計・メモリ値は途中時点の観測で、後続の全負荷確認と別に扱う。
+生データ [raw/near_limit.json](../../runs/period-006-iq3m-q8-cpu29-mtp-on-screen-20261127-speed/raw/near_limit.json) のSHA-256は `2f3300e6afdc4ed1373c3ab43ea8ce1048000b715208795aa511649f0636e410`。上記の空きRAMと専用VRAMは途中時点の記録。
+
+### 全負荷の探索結果
+
+| 入力 → 出力（トークン） | 総時間（秒） | TTFT（秒） | 入力処理（tok/s） | 生成（tok/s） |
+| --- | ---: | ---: | ---: | ---: |
+| 4,096 → 256 | 27.95 | 21.62 | 189.65 | 40.30 |
+| 32,768 → 256 | 188.46 | 181.70 | 180.38 | 37.70 |
+| 61,440 → 256 | 359.11 | 350.73 | 175.20 | 30.45 |
+| 128 → 2,048 | 61.28 | 0.75 | 174.71 | 33.82 |
+
+各条件を同じ起動内で一度ずつ実行した探索値。503サンプルの最小空き物理RAMは2.08 GiB、最大専用VRAMは7,847 MiBで両閾値を満たした。Windowsのページ入力はこの先行runでは収集していない。反復計測と品質対照の比較を経て採否を決める。
+
+- [本体runの条件とソース](../../runs/period-006-iq3m-q8-cpu29-mtp-on-screen-20261127/manifest.json) / [実際の起動引数](../../runs/period-006-iq3m-q8-cpu29-mtp-on-screen-20261127/configs/server-command.json) / [メモリ実測ログ](../../runs/period-006-iq3m-q8-cpu29-mtp-on-screen-20261127/logs/memory.jsonl)
+- [応答runの集計](../../runs/period-006-iq3m-q8-cpu29-mtp-on-screen-20261127-speed/summary.json) / [記録した入力の定義](../../runs/period-006-iq3m-q8-cpu29-mtp-on-screen-20261127-speed/configs/workload.json)
+
+リポジトリルートで `python -B tools/verify_placement64k.py period-006-iq3m-q8-cpu29-mtp-on-screen-20261127` を実行すると、保存されたストリーム、実効サンプリング条件、トークン数、モデル・ランタイム識別、メモリ極値を照合できる。
