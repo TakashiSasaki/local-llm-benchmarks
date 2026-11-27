@@ -27,6 +27,7 @@ def workload_cases(fixture, stage, repeat):
         'triage': [timing[0], timing[-1]],
         'longscreen': timing[1:3],
         'capacity': [fixture['near_limit']],
+        'dispatch': [['dispatch_prefill', 4096, 16], ['dispatch_decode', 128, 128]],
     }[stage]
 
 

@@ -1,6 +1,7 @@
 """Reject mismatched workload or quality requests before ranking 64K candidates."""
 import json
 import pathlib
+import struct
 import sys
 import unittest
 from unittest import mock
@@ -11,6 +12,7 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import rank_placement64k as ranking
 import run_placement64k as runner
 import verify_placement64k as verifier
+from verify_placement64k_dispatch import routed_experts, scheduler_nodes
 import compare_placement64k_screen as screening
 from local_llm_benchmarks.placement64k import CONFIRMATION_FIXTURE, FIXTURE, native_request, native_result
 from verify_placement64k import load, sha, verify_workload
@@ -55,6 +57,21 @@ class PlacementEvidence(unittest.TestCase):
         self.assertEqual(result['shutdown_counters'][0]['misses_on_cpu'], 6)
         with self.assertRaises(AssertionError):
             verifier.moe_cache_evidence(shutdown.replace('(6 on', '(13 on'))
+
+    def test_dispatch_extracts_scheduler_and_mct1_routing_evidence(self):
+        log = ('D node # 42 (MUL_MAT_ID):        ffn_moe_up-0 ( 512K) [  CPU weight] use=1,c=1: [inputs]\n'
+               'D node # 43 (      ADD):        ffn_moe_out-0 (   1M) [CUDA0   best] use=1,c=1: [inputs]\n'
+               'D node # 44 (  RESHAPE):       ffn_moe_view-0 (   1M) [CUDA0   best] use=1,c=0: [inputs]')
+        self.assertEqual(scheduler_nodes(log)['CPU']['MUL_MAT_ID']['example_nodes'], ['ffn_moe_up-0'])
+        self.assertEqual(list(scheduler_nodes(log)['CUDA0']), ['ADD'])
+        header = b'MCT1' + struct.pack('<3I', 40, 2, 1)
+        group = struct.pack('<4I2d3QIQ', 0, 256, 1, 8, 1.0, 1.0, 4096, 4096, 256, 1, 4096)
+        records = struct.pack('<7i', 8, 2, 4, 9, 201, 9, 4)
+        actual = routed_experts(header + group + records)
+        self.assertEqual(actual['lookups'], 1)
+        self.assertEqual(actual['layers'][8]['most_selected'], [(9, 2), (201, 1), (4, 1)])
+        with self.assertRaises(struct.error):
+            routed_experts(header + group + records[:-1])
 
     def test_target_and_draft_kv_are_checked_against_their_own_types(self):
         log = ('I llama_kv_cache: CUDA0 KV buffer size = 520.00 MiB\n'

@@ -10,6 +10,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / 'src'))
 from local_llm_benchmarks.study import ROOT, load, resolve_run, sha, validate_run
 from local_llm_benchmarks.output_errors import is_output_parser_error
 from local_llm_benchmarks.placement64k import fixture_path, native_request, native_result, workload_cases
+from verify_placement64k_dispatch import dispatch_evidence
 
 SAMPLER = {'temperature': 0, 'top_k': 0, 'top_p': 1, 'min_p': 0, 'repeat_penalty': 1,
            'seed': 42, 'ignore_eos': True, 'stream': True}
@@ -178,10 +179,12 @@ def verify(run_id, root=ROOT):
     cache = moe_cache_evidence(server_log)
     kv = verify_kv_buffers(server_log, profile['server_args'])
     assert kv is not None or dataset['stage'] == 'screen', 'KV allocation missing'
+    dispatch = dispatch_evidence(parent, server_log) if dataset['stage'] == 'dispatch' else None
     return {'run': run_id, 'stage': dataset['stage'], 'cases': result, 'min_ram_bytes': minimum,
             'model_sha256': model['sha256'], 'runtime_sha256': runtime['sha256'], 'fixture_sha256': dataset['sha256'],
             'peak_gpu_mib': maximum, 'samples': len(samples), 'paging_samples': paging_samples, 'paging_by_request': paging,
             'moe_cache': cache, 'kv_buffers': kv, 'shutdown': cleanup.get('shutdown'), 'native_thinking': native,
+            'dispatch': dispatch,
             'sustained_page_inputs_observed': sustained,
             'sampled_memory_pass': minimum >= profile['minimum_available_ram_bytes'] and maximum <= profile['maximum_gpu_used_mib']}
 

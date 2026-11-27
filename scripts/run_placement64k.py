@@ -178,7 +178,7 @@ def run(block, stage, names, repeats, triage_block=None, quality_reference_from=
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--block', required=True)
-    parser.add_argument('--stage', choices=['triage', 'longscreen', 'capacity', 'screen', 'confirmation', 'quality'], required=True)
+    parser.add_argument('--stage', choices=['triage', 'longscreen', 'capacity', 'screen', 'confirmation', 'quality', 'dispatch'], required=True)
     parser.add_argument('--candidate', action='append')
     parser.add_argument('--repeats', type=int, default=1)
     parser.add_argument('--matrix', type=pathlib.Path, default=MATRIX, help='Placement matrix JSON relative to the repository or absolute')

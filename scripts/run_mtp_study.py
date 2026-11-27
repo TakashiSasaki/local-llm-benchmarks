@@ -51,6 +51,12 @@ def run(a):
     if a.load_mode:args+=['--load-mode',a.load_mode]
     args += ['--spec-type','draft-mtp' if a.mtp=='on' else 'none']
     if a.mtp=='on': args += ['--spec-draft-n-max','3','--spec-draft-p-min','0','--spec-draft-ngl','all','--spec-draft-n-ubatch','128','--spec-draft-type-k','f16','--spec-draft-type-v','f16']
+    dispatch = placement == 'dispatch'
+    if dispatch:
+        if '-lv' in args:
+            args[args.index('-lv') + 1] = '5'
+        else:
+            args.extend(['-lv','5'])
     cache_requested = '--moe-cache-mib' in args and int(args[args.index('--moe-cache-mib')+1]) > 0
     cache_graceful_stop = bool((placement or quality_only) and cache_requested and ctypes.windll.kernel32.GetConsoleCP())
     profile.update(profile_id=alias,model=str(model),model_hash=metadata['sha256'],server_args=args,status='Isolated matched placement quantization/MTP experiment',mtp=a.mtp)
@@ -90,7 +96,14 @@ def run(a):
         save(parent/'configs/server-command.json',{'args':command})
         started=time.monotonic()
         launch_flags = subprocess.CREATE_NEW_PROCESS_GROUP if cache_graceful_stop else subprocess.CREATE_NO_WINDOW
-        with (parent/'logs/llama-server.log').open('wb') as log: server=subprocess.Popen(command,cwd=binary.parent,stdout=log,stderr=subprocess.STDOUT,creationflags=launch_flags)
+        env = None
+        if dispatch:
+            diagnostic = {'GGML_SCHED_DEBUG':'2'}
+            if cache_requested:
+                diagnostic['LLAMA_MOE_CACHE_TRACE'] = str(parent/'logs/moe-routing.trace')
+            save(parent/'configs/diagnostic-environment.json',diagnostic)
+            env = dict(os.environ,**diagnostic)
+        with (parent/'logs/llama-server.log').open('wb') as log: server=subprocess.Popen(command,cwd=binary.parent,stdout=log,stderr=subprocess.STDOUT,creationflags=launch_flags,env=env)
         mon=memory.Monitor(server.pid,parent/'logs/memory.jsonl',detailed=profile.get('detailed_memory',False)).start()
         def guard():
             low=0; high_gpu=0
@@ -177,4 +190,4 @@ def run(a):
     print(json.dumps({'event':'cell_complete','run':parent.name}),flush=True)
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--id',required=True);p.add_argument('--model-manifest',required=True);p.add_argument('--profile',default='configs/qwen38-35b-distill-iq3m-64k.json');p.add_argument('--mtp',choices=['off','on'],required=True);p.add_argument('--cpu-moe',type=int,default=34);p.add_argument('--load-mode',choices=['none','mmap']);p.add_argument('--pilot',action='store_true');p.add_argument('--speed-only',action='store_true');p.add_argument('--quality-only',action='store_true');p.add_argument('--benchmark-python',type=pathlib.Path,default=sys.executable);p.add_argument('--continuation-plan',type=pathlib.Path);p.add_argument('--bfcl-continuation-plan',type=pathlib.Path);p.add_argument('--period');p.add_argument('--placement',choices=['screen','triage','longscreen','capacity','confirmation']);p.add_argument('--repeat',type=int,default=0);run(p.parse_args())
+    p=argparse.ArgumentParser();p.add_argument('--id',required=True);p.add_argument('--model-manifest',required=True);p.add_argument('--profile',default='configs/qwen38-35b-distill-iq3m-64k.json');p.add_argument('--mtp',choices=['off','on'],required=True);p.add_argument('--cpu-moe',type=int,default=34);p.add_argument('--load-mode',choices=['none','mmap']);p.add_argument('--pilot',action='store_true');p.add_argument('--speed-only',action='store_true');p.add_argument('--quality-only',action='store_true');p.add_argument('--benchmark-python',type=pathlib.Path,default=sys.executable);p.add_argument('--continuation-plan',type=pathlib.Path);p.add_argument('--bfcl-continuation-plan',type=pathlib.Path);p.add_argument('--period');p.add_argument('--placement',choices=['screen','triage','longscreen','capacity','confirmation','dispatch']);p.add_argument('--repeat',type=int,default=0);run(p.parse_args())

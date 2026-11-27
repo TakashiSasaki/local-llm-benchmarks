@@ -26,6 +26,8 @@ CPU MoE 29層のON／OFF差は、GPUモデルバッファ856.36 MiB、GPU上の�
 
 `tools/verify_placement64k.py` は保存された起動コマンドと設定を比較し、`/props` のモデル別名・ビルド・スロット数・容量を照合する。起動ログから本体とMTP草案それぞれのKV配置・精度・セル数を再計算する。初回の探索ログはログレベルのためKV割当を収録しておらず、検証結果の `kv_buffers` は `null`。本測定の試行には割当ログが必要。
 
+演算配置の診断には `scripts/run_placement64k.py --stage dispatch --block <ID> --candidate <構成名>` を使う。予熱の後、4,096入力／16出力と128入力／128出力を実施する。起動するプロセスだけで `GGML_SCHED_DEBUG=2` とログレベル5を使い、CPUとCUDAに割り当てられた演算子・テンソル名を保存する。expertキャッシュ有効時は `LLAMA_MOE_CACHE_TRACE` の `MCT1` 生データと正常終了時のヒット、CPUで処理したミス数、転送量も収集する。検証ツールはレイヤー別の参照回数と頻出expert IDを再集計する。ノードの集計はグラフ割当ログの出現数で、診断の所要時間は速度順位に加えない。[b12751のグラフ割当ログ](https://github.com/ggml-org/llama.cpp/blob/532d67426bb874f06a8acc6959af81b34206f7f9/ggml/src/ggml-backend.cpp#L1300-L1335) / [ルーティングトレースの形式](https://github.com/ggml-org/llama.cpp/blob/532d67426bb874f06a8acc6959af81b34206f7f9/src/llama-moe-cache.cpp#L599-L640)
+
 - [28層 mmap MTP OFF](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu28-off-r1/logs/llama-server.log)
 - [29層 mmap MTP OFF](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu29-off-r1/logs/llama-server.log) / [none MTP OFF](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu29-none-r1/logs/llama-server.log) / [mmap MTP ON](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu29-on-r1/logs/llama-server.log)
 - [30層 mmap MTP ON](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu30-on-r1/logs/llama-server.log)
