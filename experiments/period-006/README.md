@@ -62,3 +62,19 @@ IQ3_M・Q8_0 K/V・CPU MoE 29層・mmap・expertキャッシュ0で、同一の�
 - [28層 MTP OFFの測定結果](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu28-off-r1-speed/summary.json)
 - [28層 MTP ONの保護停止記録](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu28-on-r1/configs/cleanup.json) / [VRAM・RAM時系列](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu28-on-r1/logs/memory.jsonl) / [停止した短文リクエスト](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu28-on-r1-speed/raw/short.json)
 - [30層 MTP ONの測定結果](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu30-on-r1-speed/summary.json)
+
+### CPU MoE 29層での読み込み方式とスレッド数
+
+IQ3_M、Q8_0 K/V、MTP OFF、expertキャッシュ0で、読み込み方式または生成時のCPUスレッド数を一つずつ変更した。各構成1回で、2負荷ともリクエストハッシュと実測入出力数が一致した。8スレッドのmmapを比較対照とする。バッチ用は3構成とも8スレッド。
+
+| 読み込み | 生成CPUスレッド | 起動 | 4,096入力／256出力 | 128入力／2,048出力 | 最小空きRAM | 最大専用VRAM |
+|---|---:|---:|---:|---:|---:|---:|
+| mmap | 8 | 4.72 s | 29.188 s | 55.666 s | 3.65 GiB | 6,791 MiB |
+| none | 8 | 14.88 s | 26.257 s | 57.334 s | 8.46 GiB | 6,791 MiB |
+| mmap | 6 | 4.74 s | 29.360 s | 59.024 s | 3.64 GiB | 6,791 MiB |
+
+`none` は短文の入力処理が183.31から214.16 tok/sに上がり、短文の総時間が2.93秒縮んだ。長い生成の総時間は1.67秒増えた。起動時間はプロセス起動前からAPI確認まで。測定間のOSキャッシュはOS管理で、コールド起動時間の比較は別途必要。`none` の最小空きRAMは4.81 GiB大きい一方、プロセスのピークプライベートは7.97から18.34 GiBに増え、ピークワーキングセットは16.05から11.21 GiBに減った。空き物理RAM、プロセスのコミット、物理的なワーキングセットはそれぞれ別の指標。
+
+- [読み込み方式noneの結果](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu29-none-r1-speed/summary.json) / [メモリ要約](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu29-none-r1/summaries/memory.json)
+- [生成6スレッドの結果](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu29-t6-r1-speed/summary.json)
+- [モデル重み・KV・作業領域の実際の配置](PLACEMENT_EVIDENCE.md)

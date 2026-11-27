@@ -1,0 +1,39 @@
+# llama.cpp b12751のCPU・GPU配置の証拠
+
+## 対象と算出方法
+
+初期比較のIQ3_M、65,536トークン、1スロット、Q8_0 K/V、expertキャッシュ0。llama.cpp b12751 CUDA 12.4、ソース `532d67426bb874f06a8acc6959af81b34206f7f9`。量はすべてMiB。`load_tensors` のモデルバッファはデバイス名ごとに合計した。KV、再帰状態、作業領域は起動ログの各コンテキストの割当を読んだ。`sched_reserve` の再表示は個別の新しい領域として足し上げない。VRAMのピークは `nvidia-smi` のシステム全体の観測値で、GPUコンテキストなども含みうる。[ベンチマーク結果](README.md)
+
+| CPU MoE | 読み込み | MTP | CUDA0モデル | CPU_Mappedモデル | CUDA_Hostモデル | 本体のCUDA0 KV | 本体のCUDA0再帰状態 | 草案のCUDA0 KV | 専用VRAMピーク |
+|---:|---|---|---:|---:|---:|---:|---:|---:|---:|
+| 28 | mmap | OFF | 5,860.21 | 10,240.40 | 0 | 680.00 | 62.81 | 0 | 7,187 |
+| 29 | mmap | OFF | 5,464.21 | 10,636.40 | 0 | 680.00 | 62.81 | 0 | 6,791 |
+| 29 | none | OFF | 5,464.21 | 0 | 10,636.40 | 680.00 | 62.81 | 0 | 6,791 |
+| 29 | mmap | ON | 6,320.57 | 10,636.40 | 0 | 680.00 | 69.40 | 128.00 | 7,845 |
+| 30 | mmap | ON | 5,990.57 | 10,966.40 | 0 | 680.00 | 69.40 | 128.00 | 7,515 |
+
+### 重みと演算
+
+`-ngl all --n-cpu-moe 29` は、先頭29ブロックのルーティング対象FFN expertのup・down・gate系のテンソルをホスト側に配置する。ルーター、共有expertとAttention系の重みはこの上書きの対象外で、GPUへのレイヤー配置が適用される。入力埋め込みはCPU側の配置規則が適用される。`offloaded 42/42 layers to GPU` はレイヤー配置を表すため、ホスト側のexpertを含む今回のログにも出る。28層から29層へ移すとGPUモデルバッファが396.00 MiB減り、ホスト側に同量が増えた。[引数の処理](https://github.com/ggml-org/llama.cpp/blob/532d67426bb874f06a8acc6959af81b34206f7f9/common/arg.cpp#L2633-L2642) / [expertテンソルの正規表現](https://github.com/ggml-org/llama.cpp/blob/532d67426bb874f06a8acc6959af81b34206f7f9/common/common.h#L1169-L1186) / [レイヤー割当](https://github.com/ggml-org/llama.cpp/blob/532d67426bb874f06a8acc6959af81b34206f7f9/src/llama-model.cpp#L1805-L1829)
+
+`CUDA_Host` はCUDAにピン留めされたホストRAM。`none` ではホスト側のモデルバッファが `CPU_Mapped` から移り、`CUDA0` のモデルバッファは同量だった。expertがホスト側にある場合でも、実際の演算先はバッチとスケジューラーに依存する。動的キャッシュ使用時は、小さいバッチでキャッシュに当たるexpertをGPUで処理し、キャッシュが満杯になった後のミスの一部を `--moe-cache-cpu-share` に応じてCPUで実行できる。本表はメモリ配置を示す。演算ごとの割当と転送は速度測定と分けた診断試行で確認する。[b12751のMoEキャッシュ仕様](https://github.com/ggml-org/llama.cpp/blob/532d67426bb874f06a8acc6959af81b34206f7f9/docs/moe-cache.md)
+
+### MTPのメモリ費用
+
+CPU MoE 29層のON／OFF差は、GPUモデルバッファ856.36 MiB、GPU上の本体再帰状態6.59 MiB、専用VRAMピーク1,054 MiB。本体のKVは両方とも10層分のQ8_0 K/Vで680 MiB。本体のGPU作業領域は374 MiBで一致した。ON時は同じGGUFから草案コンテキストを追加し、65,536セル・1層分のF16 K/Vで128 MiB、CUDA0作業領域27 MiBを確保していた。ON時の本体再帰状態には3トークンのリプレイが含まれる。ここでの差はこの配置とビルドの実測。別の草案長・KV精度にそのまま当てはめることはできない。
+
+### 生ログと再確認
+
+- [28層 mmap MTP OFF](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu28-off-r1/logs/llama-server.log)
+- [29層 mmap MTP OFF](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu29-off-r1/logs/llama-server.log) / [none MTP OFF](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu29-none-r1/logs/llama-server.log) / [mmap MTP ON](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu29-on-r1/logs/llama-server.log)
+- [30層 mmap MTP ON](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu30-on-r1/logs/llama-server.log)
+
+```powershell
+$run = 'runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu29-on-r1'
+$log = "$run/logs/llama-server.log"
+rg -n 'offloaded.*layers|model buffer size|KV buffer size|llama_kv_cache: size|RS buffer size|compute buffer size|creating MTP draft context' $log
+rg 'CPU_Mapped model buffer size' $log |
+  ForEach-Object { [double]($_ -replace '^.* = +([0-9.]+) MiB$', '$1') } |
+  Measure-Object -Sum
+Get-Content "$run/summaries/memory.json" -Raw
+```
