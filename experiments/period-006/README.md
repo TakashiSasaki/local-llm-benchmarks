@@ -567,3 +567,9 @@ Thinking ONは同じ起動で実行した。両構成で同一のチャットリ
 共通対照は固定長64,512入力／768出力で3値完全一致、393.345秒、TTFT 368.166秒。Thinking ONは実入力64,452、思考と最終回答を含む実出力303、合計64,755で3値完全一致。入力キャッシュ0、HTTP 200・`stop`、思考欄を観測し、377.923秒で終わった。356メモリサンプルで最大専用VRAM 6,791 MiB、最小空きRAM 3.82 GiB。ページ入力は固定長・Thinking ONで各22件、最大0／19ページ/秒。固定長試行中に上位2構成のアーカイブを行い、コミットは18:45:14 JST。[固定長の生データ](../../runs/period-006-placement-capacity-20261127-firstverified-iq3m-q8-cpu29-off-r1-speed/raw/near_limit.json) / [Thinking ONの生データ](../../runs/period-006-placement-capacity-20261127-firstverified-iq3m-q8-cpu29-off-r1-speed/raw/near_limit_thinking.json) / [共通対照のメモリ時系列](../../runs/period-006-placement-capacity-20261127-firstverified-iq3m-q8-cpu29-off-r1/logs/memory.jsonl)
 
 3構成の境界・メモリ条件を生データから再判定し、全構成を `period-006-placement-quality-20261127-firstverified` に入場させた。最初に30層・512 MiBキャッシュ・CPUミス担当率95%・マイクロバッチ512を測る。候補ごとにQ4_K_M品質対照と同じBFCL 80問、HumanEval 20問をThinking OFF、ONで測定し、4条件の許容差を判定する。[Q4_K_M品質対照の全件結果](../../runs/period-006-placement-quality-20261127-q4-pinned/summary.json) / [採用基準](PLAN.md)
+
+### 30層キャッシュ構成の品質、BFCL Thinking OFF
+
+境界試験と同じIQ3_M、Q8_0 KV、mmap、CPU MoE 30層、マイクロバッチ512、512 MiBキャッシュ・CPUミス担当率95%、MTP OFF。2026-11-27 19:04:36 JSTにBFCL固定80問を完了し、**71／80問正答**。Q4_K_M対照74／80に対し、既定の許容差4問から得た合格ライン70／80を満たした。80件のリクエストはモデル別名を除き対照と一致し、応答を同じ固定版AST採点器で再採点して保存値と照合した。両者正答70問、両者誤答5問、対照のみ正答4問、候補のみ正答1問。この判定はBFCL Thinking OFFの1条件分。[候補の集計](../../runs/period-006-placement-quality-20261127-firstverified-iq3m-q8-cpu30-cache512-share95-ub512-r1-bfcl-off/summary.json) / [候補の問題別採点](../../runs/period-006-placement-quality-20261127-firstverified-iq3m-q8-cpu30-cache512-share95-ub512-r1-bfcl-off/summaries/bfcl-cases.json) / [Q4_K_M対照](../../runs/period-006-placement-quality-20261127-q4-pinned-q4-f16-cpu32-pinned-r1-bfcl-off/summary.json)
+
+正答の内訳はsimple_python 18／20、multiple 18／20、parallel 18／20、irrelevance 17／20。終了理由は `tool_calls` 61件、`stop` 19件。思考欄の観測、上限到達、空回答、サーバーの出力パーサーエラーは0件。出力は最小9・中央値71・最大1,060トークン、リクエスト時間は中央値3.58秒、合計374.85秒。ツール関数自体は実行していない。
