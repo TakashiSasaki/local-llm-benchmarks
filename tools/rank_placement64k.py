@@ -152,9 +152,11 @@ def rank(confirms, limits, qualities, reference, quality_reference):
                     continue
                 evidence = verify(cell['run'])
                 near = evidence['cases'].get('near_limit')
-                if near and evidence['sampled_memory_pass'] and near['quality']['passed'] and profile(cell['run']) == recipe:
+                native = evidence.get('native_thinking')
+                if (near and native and near['quality']['passed'] and native['passed']
+                        and evidence['sampled_memory_pass'] and profile(cell['run']) == recipe):
                     successful.append(cell['run'])
-            assert successful, 'No passing boundary retrieval and memory check for this profile'
+            assert successful, 'No passing boundary retrieval, native thinking and memory check for this profile'
             scores = quality(qualities.get(candidate, []), recipe)
             for (suite, mode), score in scores.items():
                 assert score['requests'] == control[suite, mode]['requests'], f'{suite}/{mode} quality requests differ'

@@ -3,9 +3,13 @@ import hashlib
 import json
 import re
 import time
+import urllib.error
 import urllib.request
 
-from local_llm_benchmarks.placement64k import fixture_path, workload_cases
+from local_llm_benchmarks.output_errors import read_output_parser_error
+from local_llm_benchmarks.placement64k import (
+    NATIVE_INPUT_MIN, NATIVE_INPUT_TARGET, fixture_path, native_request, native_result, workload_cases,
+)
 from local_llm_benchmarks.study import load, save
 
 MARKER = 'PLACEMENT_NOTEBOOK_INSERT'
@@ -28,10 +32,45 @@ def token_prompt(tokenize, rendered, fixture, size, near):
     return beginning + body + ending
 
 
+def collect_native_thinking(path, api, tokenize, model, fixture):
+    # The chat API receives text. Find the longest complete record sequence within the token target.
+    low, high = 1, NATIVE_INPUT_TARGET // 32 + 2
+    raw = None
+    while low <= high:
+        count = (low + high) // 2
+        request = native_request(model, fixture, count)
+        render_request = {key: request[key] for key in ('messages', 'chat_template_kwargs')}
+        rendered = api('/apply-template', render_request)['prompt']
+        tokens = tokenize(rendered)
+        if len(tokens) <= NATIVE_INPUT_TARGET:
+            raw = {'record_count': count, 'request': request, 'rendered': rendered, 'prompt_token_ids': tokens}
+            low = count + 1
+        else:
+            high = count - 1
+    assert raw is not None and len(raw['prompt_token_ids']) >= NATIVE_INPUT_MIN, 'Native chat prompt did not reach the target interval'
+    destination = path / 'raw/near_limit_thinking.json'
+    save(destination, raw)
+    started = time.monotonic()
+    try:
+        raw['response'] = api('/v1/chat/completions', raw['request'])
+    except urllib.error.HTTPError as error:
+        raw['response'] = read_output_parser_error(error)
+        raw['http_status'] = error.code
+    finally:
+        raw.update(started_monotonic=started, seconds=time.monotonic() - started)
+        save(destination, raw)
+    evidence = native_result(raw, fixture['expected'])
+    save(path / 'summaries/native_thinking.json', evidence)
+    return evidence
+
+
 def collect(path, endpoint, model, stage, repeat):
     fixture_file = fixture_path(stage)
     fixture = load(fixture_file)
-    save(path / 'configs/workload.json', {'fixture': fixture, 'sha256': hashlib.sha256(fixture_file.read_bytes()).hexdigest(), 'stage': stage, 'repeat': repeat})
+    workload = {'fixture': fixture, 'sha256': hashlib.sha256(fixture_file.read_bytes()).hexdigest(), 'stage': stage, 'repeat': repeat}
+    if stage == 'capacity':
+        workload['native_thinking'] = True
+    save(path / 'configs/workload.json', workload)
 
     def request(route, payload=None):
         data = None if payload is None else json.dumps(payload).encode()
@@ -104,5 +143,9 @@ def collect(path, endpoint, model, stage, repeat):
     summary = {'benchmark': 'placement64k', 'outcome': 'passed', 'cases': rows,
                'draft_tokens': sum(x['timings'].get('draft_n', 0) for x in rows),
                'accepted_draft_tokens': sum(x['timings'].get('draft_n_accepted', 0) for x in rows)}
+    if stage == 'capacity':
+        summary['native_thinking'] = collect_native_thinking(path, api, tokenize, model, fixture)
+        if not summary['native_thinking']['passed'] or not rows[-1]['quality']['passed']:
+            summary['outcome'] = 'failed'
     save(path / 'summary.json', summary)
     return summary

@@ -8,7 +8,8 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / 'src'))
 from local_llm_benchmarks.study import ROOT, load, resolve_run, sha, validate_run
-from local_llm_benchmarks.placement64k import fixture_path, workload_cases
+from local_llm_benchmarks.output_errors import is_output_parser_error
+from local_llm_benchmarks.placement64k import fixture_path, native_request, native_result, workload_cases
 
 SAMPLER = {'temperature': 0, 'top_k': 0, 'top_p': 1, 'min_p': 0, 'repeat_penalty': 1,
            'seed': 42, 'ignore_eos': True, 'stream': True}
@@ -98,6 +99,21 @@ def verify(run_id, root=ROOT):
                                  'raw_sha256': sha(child / 'raw' / (row['id'] + '.json'))}
             if 'started_monotonic' in raw:
                 active_windows.append((raw['started_monotonic'], raw['started_monotonic'] + raw['seconds']))
+    native = None
+    if dataset.get('native_thinking'):
+        assert dataset['stage'] == 'capacity'
+        path = child / 'raw/near_limit_thinking.json'
+        chat = load(path)
+        assert chat['request'] == native_request(props['model_alias'], dataset['fixture'], chat['record_count'])
+        assert chat['request']['messages'][0]['content'].strip() in chat['rendered']
+        if chat.get('http_status') == 500:
+            assert is_output_parser_error(chat)
+        else:
+            assert chat['response']['model'] == props['model_alias']
+        native = native_result(chat, dataset['fixture']['expected'])
+        assert native == load(child / 'summaries/native_thinking.json') == summary['native_thinking']
+        active_windows.append((chat['started_monotonic'], chat['started_monotonic'] + chat['seconds']))
+        native['raw_sha256'] = sha(path)
     draft = sum(row['timings'].get('draft_n', 0) for row in rows)
     assert draft == summary['draft_tokens'] and (draft > 0) == (profile['mtp'] == 'on')
     with (parent / 'logs/memory.jsonl').open(encoding='utf-8') as file:
@@ -114,7 +130,7 @@ def verify(run_id, root=ROOT):
     return {'run': run_id, 'stage': dataset['stage'], 'cases': result, 'min_ram_bytes': minimum,
             'model_sha256': model['sha256'], 'runtime_sha256': runtime['sha256'], 'fixture_sha256': dataset['sha256'],
             'peak_gpu_mib': maximum, 'samples': len(samples), 'paging_samples': len(high),
-            'moe_cache': cache, 'shutdown': cleanup.get('shutdown'),
+            'moe_cache': cache, 'shutdown': cleanup.get('shutdown'), 'native_thinking': native,
             'sustained_page_inputs_observed': sustained if high else None,
             'sampled_memory_pass': minimum >= profile['minimum_available_ram_bytes'] and maximum <= profile['maximum_gpu_used_mib']}
 

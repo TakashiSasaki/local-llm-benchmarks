@@ -1,4 +1,5 @@
 """Reject mismatched workload or quality requests before ranking 64K candidates."""
+import json
 import pathlib
 import sys
 import unittest
@@ -11,7 +12,7 @@ import rank_placement64k as ranking
 import run_placement64k as runner
 import verify_placement64k as verifier
 import compare_placement64k_screen as screening
-from local_llm_benchmarks.placement64k import CONFIRMATION_FIXTURE, FIXTURE
+from local_llm_benchmarks.placement64k import CONFIRMATION_FIXTURE, FIXTURE, native_request, native_result
 from verify_placement64k import load, sha, verify_workload
 
 
@@ -55,6 +56,31 @@ class PlacementEvidence(unittest.TestCase):
         with self.assertRaises(AssertionError):
             verifier.moe_cache_evidence(shutdown.replace('(6 on', '(13 on'))
 
+    def test_native_capacity_requires_reasoning_final_json_and_shared_budget(self):
+        fixture = load(FIXTURE)
+        request = native_request('qwen', fixture, 2)
+        text = request['messages'][0]['content']
+        self.assertLess(text.index(fixture['expected']['start']), text.index(fixture['expected']['middle']))
+        self.assertLess(text.index(fixture['expected']['middle']), text.index(fixture['expected']['end']))
+        self.assertTrue(request['chat_template_kwargs']['enable_thinking'])
+        self.assertEqual(request['reasoning_budget_tokens'], 256)
+        self.assertEqual(request['max_tokens'], 768)
+
+        choice = {'finish_reason': 'stop', 'message': {'reasoning_content': 'Verified the three markers.',
+                                                       'content': json.dumps(fixture['expected'])}}
+        usage = {'prompt_tokens': 64_500, 'completion_tokens': 512, 'total_tokens': 65_012,
+                 'prompt_tokens_details': {'cached_tokens': 0}}
+        raw = {'response': {'choices': [choice], 'usage': usage}, 'prompt_token_ids': [0] * 64_500, 'seconds': 1.0}
+        self.assertTrue(native_result(raw, fixture['expected'])['passed'])
+        with mock.patch.dict(usage, total_tokens=65_537):
+            self.assertFalse(native_result(raw, fixture['expected'])['passed'])
+        with mock.patch.dict(choice, finish_reason='length'):
+            self.assertFalse(native_result(raw, fixture['expected'])['passed'])
+        with mock.patch.dict(choice['message'], reasoning_content=' ', content=json.dumps(fixture['expected'])):
+            self.assertFalse(native_result(raw, fixture['expected'])['passed'])
+        with mock.patch.dict(choice['message'], content='{}'):
+            self.assertFalse(native_result(raw, fixture['expected'])['passed'])
+
     def test_different_quality_requests_cannot_qualify_faster_candidate(self):
         def confirmation(cells):
             name = cells[0]['candidate']
@@ -72,7 +98,8 @@ class PlacementEvidence(unittest.TestCase):
         with mock.patch.object(ranking, 'confirmation', side_effect=confirmation), \
              mock.patch.object(ranking, 'profile', side_effect=lambda run: (run,)), \
              mock.patch.object(ranking, 'quality', side_effect=quality), \
-             mock.patch.object(ranking, 'verify', return_value={'cases': {'near_limit': {'quality': {'passed': True}}}, 'sampled_memory_pass': True}):
+             mock.patch.object(ranking, 'verify', return_value={'cases': {'near_limit': {'quality': {'passed': True}}},
+                                                               'sampled_memory_pass': True, 'native_thinking': {'passed': True}}):
             result = ranking.rank({key: candidates[key] for key in ('base', 'fast')}, candidates, candidates, 'base', 'control')
 
         self.assertEqual(result['recommendation']['candidate'], 'base')
