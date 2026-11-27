@@ -1,15 +1,20 @@
 """Rank only matched, capacity-checked and quality-qualified period-006 cells."""
 import argparse
+import ast
 import collections
+import functools
+import gzip
 import hashlib
 import json
 import math
 import pathlib
+import random
+import re
 import statistics
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / 'src'))
-from local_llm_benchmarks.study import ROOT, load, resolve_run, validate_run
+from local_llm_benchmarks.study import ROOT, load, resolve_run, sha, validate_run
 from local_llm_benchmarks.output_errors import is_output_parser_error
 from verify_placement64k import verify, verify_launch
 
@@ -58,6 +63,28 @@ def confirmation(group):
     return rows, recipes.pop()
 
 
+@functools.cache
+def quality_protocol():
+    from local_llm_benchmarks.bfcl import components
+    from local_llm_benchmarks.humaneval_standard_windows import provenance
+
+    bfcl, convert, grade = components()
+    dataset = ROOT / 'datasets/humaneval/b9453e8'
+    for name, digest in load(dataset / 'manifest.json')['files'].items():
+        assert sha(dataset / name) == digest, name
+    with gzip.open(dataset / 'HumanEval.jsonl.gz', 'rt', encoding='utf-8') as source:
+        problems = [json.loads(line) for line in source]
+    selected = sorted(random.Random(42).sample(range(len(problems)), QUALITY_GATES['humaneval'][0]))
+    legacy = ROOT / 'artifacts/local-llm/hermes/benchmarks/compare_models.py'
+    tree = ast.parse(legacy.read_text(encoding='utf-8'))
+    extract = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == 'unwrap_code')
+    scope = {'re': re}
+    exec(compile(ast.Module(body=[extract], type_ignores=[]), str(legacy), 'exec'), scope)
+    cases = {'bfcl': {case['problem']['id']: case for case in bfcl},
+             'humaneval': {problems[index]['task_id']: problems[index] for index in selected}}
+    return cases, convert, grade, scope['unwrap_code'], provenance()
+
+
 def quality(group, recipe=None):
     assert len(group) == 1, 'Need one complete quality run per candidate'
     assert group[0]['status'] == 'complete', f"Incomplete quality: {group[0]['run']} ({group[0]['status']})"
@@ -77,10 +104,14 @@ def quality(group, recipe=None):
     if recipe is None:
         assert manifest['config']['model']['quantization'] == 'Q4_K_M'
         assert all(config['server_args'][config['server_args'].index(flag) + 1] == 'f16' for flag in ('-ctk', '-ctv'))
+    cases, convert, grade, unwrap, grader_provenance = quality_protocol()
     scores = {}
     for name in summary['child_runs']:
         child = resolve_run(name)
-        assert validate_run(child)['status'] == 'complete', name
+        child_manifest = validate_run(child)
+        assert child_manifest['status'] == 'complete', name
+        assert child_manifest['config'] == {'parent_run': run_id, 'model': manifest['config']['model'], 'profile': config}, name
+        assert child_manifest['runtime_build'] == f"{config['runtime_build']}-{config['runtime_commit']}", name
         score = load(child / 'summary.json')
         suite, mode = score['benchmark'], score['thinking']
         assert suite in QUALITY_GATES and mode in ('on', 'off') and (suite, mode) not in scores
@@ -89,15 +120,28 @@ def quality(group, recipe=None):
         score_file = 'cases.json' if suite == 'humaneval' else 'bfcl-cases.json'
         id_key = 'task_id' if suite == 'humaneval' else 'id'
         entries = load(child / 'summaries' / score_file)
+        assert [entry[id_key] for entry in entries] == list(cases[suite]), f'{suite} case selection or order differs'
+        if suite == 'humaneval':
+            saved_provenance = load(child / 'configs/grader-policy.json')
+            for key in ('policy', 'worker_sha256', 'adapter_sha256', 'upstream'):
+                assert saved_provenance[key] == grader_provenance[key], key
+            controls = load(child / 'configs/canonical-controls.json')
+            assert [row['task_id'] for row in controls] == list(cases[suite]) and all(row['passed'] for row in controls)
         requests = {}
         unanswered = 0
         parser_errors = 0
         for entry in entries:
             case = entry[id_key]
+            problem = cases[suite][case]
             raw = load(child / 'raw' / (case.replace('/', '_') + '.json'))
             request = dict(raw['request'])
             assert case not in requests and request.pop('model') == config['profile_id']
             assert request['chat_template_kwargs']['enable_thinking'] == (mode == 'on')
+            assert request['max_tokens'] == min(64000, 65536 - raw['estimated_prompt_tokens'] - 32)
+            if suite == 'bfcl':
+                assert request['messages'] == problem['problem']['question'][0] and request['tools'] == convert(problem)
+            else:
+                assert request['messages'][-1] == {'role': 'user', 'content': problem['prompt']}
             if raw.get('http_status') == 500:
                 assert is_output_parser_error(raw) and entry['passed'] is False and entry['finish_reason'] is None
                 parser_errors += 1
@@ -106,7 +150,15 @@ def quality(group, recipe=None):
                 choice = raw['response']['choices'][0]
                 assert choice['finish_reason'] == entry['finish_reason']
                 message = choice['message']
+                assert entry['usage'] == raw['response']['usage'] and entry['usage']['total_tokens'] <= 65536
                 assert bool(message.get('reasoning_content') or message.get('reasoning')) == entry['reasoning_observed']
+                if suite == 'bfcl':
+                    outcome = grade(problem, raw['response'])
+                    assert (entry['passed'], entry['decoded']) == (outcome['passed'], outcome['decoded']), case
+                else:
+                    content = message.get('content') or ''
+                    code = unwrap(content, problem['prompt'], problem['entry_point']) if content.strip() else ''
+                    assert entry['code'] == code and (bool(code) or not entry['passed']), case
                 unanswered += not ((message.get('content') or '').strip() or message.get('tool_calls'))
             requests[case] = hashlib.sha256(json.dumps(request, sort_keys=True).encode()).hexdigest()
         assert len(requests) == score['attempted']
