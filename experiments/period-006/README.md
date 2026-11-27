@@ -288,3 +288,17 @@ IQ3_M、CPU MoE 29層、mmap、GPU Q8_0 KV、MTP OFF、マイクロバッチ128�
 ホスト側expert 10,428 MiBに対し、CUDA0に254.20 MiBを確保。最大専用VRAMは6,791→7,071 MiB、キャッシュ試行の最小空きRAMは3.47 GiB。負荷中の有効ページ入力は32Kで11件・最大0ページ/秒、60Kで22件・最大3ページ/秒。
 
 `CTRL_BREAK_EVENT` で正常終了し、b12751の実ヒット統計を収録できた。マイクロバッチ8以下でヒット32,774回、ミス102,412回（CPUで計算したミス0回）、ヒット率24.24%、アップロード144,263.11 MiB。大きいバッチでは、キャッシュからのexpertコピー330,849回、154,516.83 MiBが別カウンターに出た。いずれも予熱を含む試行全体の累計。生成の速度差とカウンターはこのキャッシュ容量・CPU担当率設定での観測。次の512 MiB各条件でCPU計算との交換条件を測る。[速度と生データ](../../runs/period-006-placement-longscreen-20261127-a-iq3m-q8-cache256-r1-speed/summary.json) / [終了時統計ログ](../../runs/period-006-placement-longscreen-20261127-a-iq3m-q8-cache256-r1/logs/llama-server.log) / [終了記録](../../runs/period-006-placement-longscreen-20261127-a-iq3m-q8-cache256-r1/configs/cleanup.json)
+
+### CPU MoE 30層のキャッシュOFF対照
+
+IQ3_M、mmap、GPU Q8_0 KV、マイクロバッチ128、expertキャッシュ0。512 MiBキャッシュを比較する30層・MTP OFF対照を収録した。29層・MTP OFF、および同じ30層・MTP ONとも、初期比較と長文試験の全4負荷でリクエストハッシュと実トークン数が一致した。各条件1回の観測。
+
+| 入力／出力 | 29層 MTP OFF | 30層 MTP OFF | 30層 MTP ON |
+|---|---:|---:|---:|
+| 32,768／256 | 189.487 s | 194.250 s | 195.853 s |
+| 61,440／256 | 357.881 s | 369.187 s | 371.475 s |
+| 長文試験の最大専用VRAM | 6,791 MiB | 6,463 MiB | 7,517 MiB |
+
+30層・MTP OFFは261メモリサンプルで最小空きRAM 3.36 GiB。負荷中の有効ページ入力は32Kで11件・最大0ページ/秒、60Kで21件・最大3,587ページ/秒。1,024ページ/秒以上の3回連続は観測されなかった。30層でMTPを有効にした60K試行は2.29秒長く、専用VRAMは1,054 MiB増えた。比較した出力トークン列はどの負荷も30層MTP OFFの対照と異なった。[30層・MTP OFFの長文実測](../../runs/period-006-placement-longscreen-20261127-a-iq3m-q8-cpu30-off-r1-speed/summary.json) / [メモリ時系列](../../runs/period-006-placement-longscreen-20261127-a-iq3m-q8-cpu30-off-r1/logs/memory.jsonl)
+
+第1境界ブロックの後に、同じ境界判定で合格した構成を品質比較へ送る処理を予約した。固定長抽出・Thinking ONとRAM・VRAM・ページ入力を再検証し、Q4_K_M・F16対照の完走と採点の照合を経て開始する。[境界と品質の手順](PLAN.md)
