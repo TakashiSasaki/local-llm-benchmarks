@@ -49,3 +49,13 @@ rg 'CPU_Mapped model buffer size' $log |
   Measure-Object -Sum
 Get-Content "$run/summaries/memory.json" -Raw
 ```
+
+### CPU MoE 30層における演算配置とルーティングの実測
+
+2026-11-27、IQ3_M、CPU MoE 30層、mmap、マイクロバッチ128、GPU Q8_0 KV、MTP OFFで、キャッシュOFFと512 MiB・CPUミス担当率95%を診断した。両条件で4,096入力／16出力と128入力／128出力のリクエストと実トークン数が一致。生成トークン列は4,096入力で一致し、128入力で分岐した。専用VRAMの最大は6,463→7,001 MiB、最小空きRAMは4.59→4.52 GiB。[診断ブロック全件](../../runs/period-006-placement-dispatch-20261127-cache95/summary.json)
+
+両条件のログで入力埋め込みの `GET_ROWS` と、ブロック0～29のexpert `MUL_MAT_ID`、`SWIGLU` がCPUへ割り当てられた。Attentionの `FLASH_ATTN`、Gated Deltaの `GATED_DELT`、畳み込みの `SSM_CONV`、選択expertを並べる `ARGSORT` はCUDA0に出た。CUDA0のexpert `MUL_MAT_ID` はブロック0～39で確認した。実リクエスト中の `ffn_moe_up-0` を追うと、4,096入力の大きいバッチでは両条件でホスト重みのCUDA0コピーを使い、キャッシュOFFの小さい生成ではCPUの元重みを使った。キャッシュありの小さい生成では同じテンソル名で、GPU上のキャッシュを使う経路とCPU上の元重みを使う経路が出た。[キャッシュOFFの割り当てログ](../../runs/period-006-placement-dispatch-20261127-cache95-iq3m-q8-cpu30-off-r1/logs/llama-server.log) / [キャッシュありの割り当てログ](../../runs/period-006-placement-dispatch-20261127-cache95-iq3m-q8-cpu30-cache512-share95-r1/logs/llama-server.log)
+
+`MUL_MAT_ID` の割り当て表示件数はCPUで990→990、CUDA0で2,970→3,960。CPUの `GET_ROWS` は33→363。この集計には起動時のグラフ予約を含み、件数の単位はログ上のノード割り当て。キャッシュありの正常終了時には、`ubatch <= 8` のヒット15,766、ミス35,773、うちCPU処理33,619（93.98%）を収録した。GPUへのアップロードは3,026.72 MiB、大きいバッチのGPU内コピーは25,218件・11,757.28 MiB。後者のカウンターは実処理中の起動内累計。[キャッシュありの終了記録](../../runs/period-006-placement-dispatch-20261127-cache95-iq3m-q8-cpu30-cache512-share95-r1/configs/cleanup.json) / [終了時統計ログ](../../runs/period-006-placement-dispatch-20261127-cache95-iq3m-q8-cpu30-cache512-share95-r1/logs/llama-server.log)
+
+`MCT1` トレースのヘッダーは41ブロック、1トークン当たり8 expert。キャッシュ参照が記録された30ブロックで6,300回の参照と53,040件のexpert IDをパースした。ブロック当たりの異なるexpertは130～235。最多の例はブロック0のID 62が37件、ブロック14のID 156が96件、ブロック29のID 139が87件。ここでの頻度は予熱を含むこの起動の参照に対応し、用途ごとの頻度は実際の入力に依存する。トレースのSHA-256は `1bc80abffa0585791cb25bba3af8e502e20d2d23cb2072f078082ed6ac8b7ca5`。[ルーティングの生トレース](../../runs/period-006-placement-dispatch-20261127-cache95-iq3m-q8-cpu30-cache512-share95-r1/logs/moe-routing.trace)
