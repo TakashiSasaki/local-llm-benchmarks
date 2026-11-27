@@ -19,8 +19,11 @@ def run(a):
     continuation=getattr(a,'continuation_plan',None)
     bfcl_continuation=getattr(a,'bfcl_continuation_plan',None)
     placement=getattr(a,'placement',None)
+    quality_only=getattr(a,'quality_only',False)
     if placement and not a.speed_only:
         raise ValueError('Placement workloads require --speed-only')
+    if quality_only and (a.speed_only or a.pilot or continuation or bfcl_continuation):
+        raise ValueError('A fresh quality-only run is separate from speed and continuation modes')
     capability_conditions(continuation,bfcl_continuation)
     if bfcl_continuation and (a.pilot or a.speed_only or a.mtp!='off'):
         raise ValueError('BFCL continuation requires an MTP OFF capability run')
@@ -33,7 +36,7 @@ def run(a):
     args += ['--spec-type','draft-mtp' if a.mtp=='on' else 'none']
     if a.mtp=='on': args += ['--spec-draft-n-max','3','--spec-draft-p-min','0','--spec-draft-ngl','all','--spec-draft-n-ubatch','128','--spec-draft-type-k','f16','--spec-draft-type-v','f16']
     profile.update(profile_id=alias,model=str(model),model_hash=metadata['sha256'],server_args=args,status='Isolated matched placement quantization/MTP experiment',mtp=a.mtp)
-    title=metadata['model']+' '+metadata['quantization']+' MTP '+a.mtp+(' preflight' if a.pilot else ' speed only 64K' if a.speed_only else ' 64K')
+    title=metadata['model']+' '+metadata['quantization']+' MTP '+a.mtp+(' preflight' if a.pilot else ' speed only 64K' if a.speed_only else ' quality 64K' if quality_only else ' 64K')
     parent=create_run(title,'mtp-preflight' if a.pilot else 'mtp-speed-only' if a.speed_only else 'quantization-mtp',config={'model':metadata,'profile':profile,'pilot':a.pilot,'speed_only':a.speed_only,'historical_comparison':'Fresh placement at '+str(a.cpu_moe)+' CPU MoE layers. Prior runs have several placements; compare their recorded CPU count and load-mode. Matched controls are required to attribute paired timing differences.'},run_id=a.id,experiment_type='capacity' if a.pilot else 'benchmark',period=getattr(a,'period',None))
     snapshot_sources(parent); manifest=load(parent/'manifest.json'); manifest.update(status='running',started_at=now()); save(parent/'manifest.json',manifest)
     period=manifest.get('period')
@@ -69,13 +72,16 @@ def run(a):
         save(parent/'configs/server-command.json',{'args':command})
         started=time.monotonic()
         with (parent/'logs/llama-server.log').open('wb') as log: server=subprocess.Popen(command,cwd=binary.parent,stdout=log,stderr=subprocess.STDOUT,creationflags=subprocess.CREATE_NO_WINDOW)
-        mon=memory.Monitor(server.pid,parent/'logs/memory.jsonl').start()
+        mon=memory.Monitor(server.pid,parent/'logs/memory.jsonl',detailed=profile.get('detailed_memory',False)).start()
         def guard():
-            low=0
+            low=0; high_gpu=0
             while not stop.wait(3):
                 minimum=profile.get('minimum_available_ram_bytes',1024**3)
                 snap=memory.snapshot(server.pid); low=low+1 if snap['available_ram_bytes']<minimum else 0
+                gpu=snap['gpu_used_mib']; ceiling=profile.get('maximum_gpu_used_mib')
+                high_gpu=high_gpu+1 if profile.get('continuous_gpu_guard') and ceiling is not None and gpu is not None and gpu>ceiling else 0
                 if low>=3: guard_hits.append({'at':now(),'reason':'Physical available RAM under configured reserve for three samples','minimum_available_ram_bytes':minimum}); server.terminate(); return
+                if high_gpu>=3: guard_hits.append({'at':now(),'reason':'Dedicated GPU usage above configured ceiling for three samples','maximum_gpu_used_mib':ceiling}); server.terminate(); return
         threading.Thread(target=guard,daemon=True).start()
         def api(route,payload=None,timeout=15):
             req=urllib.request.Request('http://127.0.0.1:8089'+route,data=json.dumps(payload).encode() if payload is not None else None,headers={'Content-Type':'application/json'})
@@ -101,7 +107,7 @@ def run(a):
             assert admitted['gpu_used_mib'] is not None and admitted['gpu_used_mib']<=profile['maximum_gpu_used_mib'],'GPU reserve not met after loading'
         save(parent/'configs/server-props.json',bf.public_props(props)); save(parent/'configs/server-load.json',{'seconds':time.monotonic()-started,'pid':server.pid,'speculative.types':spec})
         print(json.dumps({'event':'ready','run':parent.name,'load_seconds':round(time.monotonic()-started,2),'speculative.types':spec}),flush=True)
-        if not continuation and not bfcl_continuation:
+        if not continuation and not bfcl_continuation and not quality_only:
             speed=create_run(title+' fixed length speed','placement64k' if placement else 'fixed-length-speed',config={'parent_run':parent.name,'model':metadata,'profile':profile,**({'stage':placement,'repeat':a.repeat} if placement else {})},run_id=parent.name+'-speed',period=period); children.append(speed.name)
             sm=load(speed/'manifest.json'); snapshot_sources(speed); sm.update(status='running',started_at=now());save(speed/'manifest.json',sm)
             try:
@@ -152,4 +158,4 @@ def run(a):
     print(json.dumps({'event':'cell_complete','run':parent.name}),flush=True)
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--id',required=True);p.add_argument('--model-manifest',required=True);p.add_argument('--profile',default='configs/qwen38-35b-distill-iq3m-64k.json');p.add_argument('--mtp',choices=['off','on'],required=True);p.add_argument('--cpu-moe',type=int,default=34);p.add_argument('--load-mode',choices=['none','mmap']);p.add_argument('--pilot',action='store_true');p.add_argument('--speed-only',action='store_true');p.add_argument('--benchmark-python',type=pathlib.Path,default=sys.executable);p.add_argument('--continuation-plan',type=pathlib.Path);p.add_argument('--bfcl-continuation-plan',type=pathlib.Path);p.add_argument('--period');p.add_argument('--placement',choices=['screen','confirmation']);p.add_argument('--repeat',type=int,default=0);run(p.parse_args())
+    p=argparse.ArgumentParser();p.add_argument('--id',required=True);p.add_argument('--model-manifest',required=True);p.add_argument('--profile',default='configs/qwen38-35b-distill-iq3m-64k.json');p.add_argument('--mtp',choices=['off','on'],required=True);p.add_argument('--cpu-moe',type=int,default=34);p.add_argument('--load-mode',choices=['none','mmap']);p.add_argument('--pilot',action='store_true');p.add_argument('--speed-only',action='store_true');p.add_argument('--quality-only',action='store_true');p.add_argument('--benchmark-python',type=pathlib.Path,default=sys.executable);p.add_argument('--continuation-plan',type=pathlib.Path);p.add_argument('--bfcl-continuation-plan',type=pathlib.Path);p.add_argument('--period');p.add_argument('--placement',choices=['screen','triage','capacity','confirmation']);p.add_argument('--repeat',type=int,default=0);run(p.parse_args())

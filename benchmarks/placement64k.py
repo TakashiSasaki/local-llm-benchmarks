@@ -1,6 +1,7 @@
 """Stream fixed-length load cases and preserve the exact evaluated token IDs."""
 import hashlib
 import json
+import random
 import re
 import time
 import urllib.request
@@ -47,10 +48,14 @@ def collect(path, endpoint, model, stage, repeat):
         return api('/tokenize', {'content': content, 'add_special': False, 'parse_special': True})['tokens']
 
     timing = fixture['timing']
-    cases = [fixture['near_limit'], *timing] if stage == 'screen' else timing
+    cases = {
+        'screen': [fixture['near_limit'], *timing],
+        'triage': [timing[0], timing[-1]],
+        'capacity': [fixture['near_limit']],
+        'confirmation': list(timing),
+    }[stage]
     if stage == 'confirmation':
-        offset = repeat % len(timing)
-        cases = timing[offset:] + timing[:offset]
+        random.Random(65536 + repeat).shuffle(cases)
     rows = []
     for name, size, count in [['warmup', 128, 64], *cases]:
         near = name == 'near_limit'
