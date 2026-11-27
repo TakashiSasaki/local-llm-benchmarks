@@ -799,3 +799,12 @@ Thinking ONは64,452入力、303出力、合計64,755トークンで3値が完�
 続くIQ3_M・CPU MoE 29層・キャッシュなし・`load-mode none` はBFCL Thinking OFFの全80問を完走し、72問正答。モデル別名を除くリクエストはQ4_K_M対照、同じ29層・マイクロバッチ512のmmapと全件一致し、固定採点器で全生応答を再採点した。mmapとは全80問の合否が一致。両構成が正答した72問で `none` の時間比の対応中央値は0.965、短かったのは64問。Q4_K_M対照との両者正答は71問、`none` のみ正答1問、対照のみ正答3問。出力上限到達は0件。Thinking ONとHumanEvalの2条件は別に確認する。[スコア](../../runs/period-006-placement-quality-20261128-ub512-followup-iq3m-q8-cpu29-none-ub512-r1-bfcl-off/summary.json) / [問題別の採点](../../runs/period-006-placement-quality-20261128-ub512-followup-iq3m-q8-cpu29-none-ub512-r1-bfcl-off/summaries/bfcl-cases.json)
 
 今回の品質途中経過の複製・検証は05:44:02〜05:44:12 JSTで、ピン留め29層のThinking ONと重なった。
+
+
+#### ピン留め29層の品質4条件が完了
+
+2026-11-28 06:48:37 JST、IQ3_M・CPU MoE 29層・キャッシュなし・`load-mode none` の品質試験を正常終了した。BFCL Thinking OFF／ONは72／80、70／80。HumanEval OFF／ONは19／20、20／20。Q4_K_M・F16対照との差は順に−2、−2、+1、+1で、4条件すべての採用基準を通過した。モデルハッシュと実行プロファイルは境界試験と一致し、モデル別名を除く200件のリクエストを対照および同じ29層・キャッシュなし・512のmmapと照合した。mmapと4条件の正答数が一致し、BFCLは両条件とも設問単位で合否が一致した。品質起動全体の2,427メモリサンプルで、最小空きRAMは8.88 GiB、最大専用VRAMは6,887 MiB。保護停止なし。[品質全件の集計](../../runs/period-006-placement-quality-20261128-ub512-followup-iq3m-q8-cpu29-none-ub512-r1/summary.json) / [メモリ時系列](../../runs/period-006-placement-quality-20261128-ub512-followup-iq3m-q8-cpu29-none-ub512-r1/logs/memory.jsonl)
+
+BFCL Thinking ONの `multiple_108` が同条件で唯一の出力上限到達だった。559入力、64,000出力、1,908.41秒、ツール呼び出し1,179件で `length` 終了し、不合格。mmapの512では1,952.20秒で同じ上限に達した。両構成が正答した70問の対応時間比の中央値は `none` ／mmapで0.971、`none` の方が短かったのは69問。各構成1起動の観測。[Thinking ONの集計](../../runs/period-006-placement-quality-20261128-ub512-followup-iq3m-q8-cpu29-none-ub512-r1-bfcl-on/summary.json) / [`multiple_108` の生データ](../../runs/period-006-placement-quality-20261128-ub512-followup-iq3m-q8-cpu29-none-ub512-r1-bfcl-on/raw/multiple_108.json) / [HumanEval OFF](../../runs/period-006-placement-quality-20261128-ub512-followup-iq3m-q8-cpu29-none-ub512-r1-humaneval-off/summary.json) / [HumanEval ON](../../runs/period-006-placement-quality-20261128-ub512-followup-iq3m-q8-cpu29-none-ub512-r1-humaneval-on/summary.json)
+
+ピン留め29層の残りの品質データの複製・照合は06:50:16〜06:50:24 JSTで、次のキャッシュあり28層の品質試験と重なった。
