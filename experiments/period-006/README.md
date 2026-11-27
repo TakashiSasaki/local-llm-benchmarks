@@ -546,3 +546,16 @@ Q8_0のMTP OFF→ONでは、60Kの生成は30.36→30.85 tok/s、TTFTは200.76�
 1. `iq3m-q8-cpu30-cache512-share95-ub512`。4負荷の遅延指数0.4889で総合首位。4,096入力／256出力と128入力／2,048出力で最短。
 2. `iq3m-q8-cpu29-ub512`。遅延指数0.5025。32,768入力／256出力と61,440入力／256出力で最短。
 3. `iq3m-q8-cpu29-off`。両行列の共通対照。
+
+### マイクロバッチ512の2構成が64K境界を通過
+
+第1境界ブロック `20261127-firstverified` の上位2構成が通過した。どちらもIQ3_M、Q8_0 KV、MTP OFFで、補足の長文試験と同じ実行ファイル・モデル・起動引数を確認した。実スロットは1つ、CUDA0のKVは65,536セル・680 MiB。固定長では64,512入力／768出力（合計65,280）を計測し、どちらも最初のJSONで先頭・中央・末尾の3値が完全一致した。固定長のリクエストは同一、出力トークン列は異なった。
+
+Thinking ONは同じ起動で実行した。両構成で同一のチャットリクエストと64,452個のプロンプトトークンIDを照合した。設定は思考予算256、思考と最終回答を合わせた出力上限768。実出力は両方303トークン、合計64,755、入力キャッシュ0。HTTP 200・`stop` で終了し、思考欄を観測した。最終JSONは両構成で完全一致し、思考欄のテキストは異なった。各条件1回。[固定長・30層キャッシュあり](../../runs/period-006-placement-capacity-20261127-firstverified-iq3m-q8-cpu30-cache512-share95-ub512-r1-speed/raw/near_limit.json) / [Thinking ON・30層キャッシュあり](../../runs/period-006-placement-capacity-20261127-firstverified-iq3m-q8-cpu30-cache512-share95-ub512-r1-speed/raw/near_limit_thinking.json) / [固定長・29層キャッシュOFF](../../runs/period-006-placement-capacity-20261127-firstverified-iq3m-q8-cpu29-ub512-r1-speed/raw/near_limit.json) / [Thinking ON・29層キャッシュOFF](../../runs/period-006-placement-capacity-20261127-firstverified-iq3m-q8-cpu29-ub512-r1-speed/raw/near_limit_thinking.json)
+
+| CPU MoE／キャッシュ | 固定長の総時間 | 固定長のTTFT | Thinking ONの総時間 | 最大専用VRAM | 最小空きRAM | 有効ページ入力サンプル（固定長／Thinking ON） |
+|---|---:|---:|---:|---:|---:|---:|
+| 30層／512 MiB・CPUミス95% | 152.068秒 | 128.385秒 | 134.753秒 | 7,057 MiB | 3.95 GiB | 9／7 |
+| 29層／OFF | 146.650秒 | 121.390秒 | 129.826秒 | 6,849 MiB | 3.99 GiB | 8／8 |
+
+測定全体は136／131メモリサンプル。負荷中の有効なページ入力は全サンプルで0ページ/秒。キャッシュありは終了コード0で、`ubatch <= 8` のCPU処理ミスは181,255／191,182（94.81%）、GPUアップロードは13,974.98 MiBだった。共通対照の境界試験を実行し、その後に通過構成を品質比較へ進める。[30層キャッシュありのメモリ時系列](../../runs/period-006-placement-capacity-20261127-firstverified-iq3m-q8-cpu30-cache512-share95-ub512-r1/logs/memory.jsonl) / [29層キャッシュOFFのメモリ時系列](../../runs/period-006-placement-capacity-20261127-firstverified-iq3m-q8-cpu29-ub512-r1/logs/memory.jsonl)
