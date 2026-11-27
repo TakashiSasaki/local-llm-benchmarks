@@ -18,6 +18,9 @@ def run(a):
     metadata=load(ROOT/a.model_manifest); profile=load(ROOT/a.profile)
     continuation=getattr(a,'continuation_plan',None)
     bfcl_continuation=getattr(a,'bfcl_continuation_plan',None)
+    placement=getattr(a,'placement',None)
+    if placement and not a.speed_only:
+        raise ValueError('Placement workloads require --speed-only')
     capability_conditions(continuation,bfcl_continuation)
     if bfcl_continuation and (a.pilot or a.speed_only or a.mtp!='off'):
         raise ValueError('BFCL continuation requires an MTP OFF capability run')
@@ -99,10 +102,13 @@ def run(a):
         save(parent/'configs/server-props.json',bf.public_props(props)); save(parent/'configs/server-load.json',{'seconds':time.monotonic()-started,'pid':server.pid,'speculative.types':spec})
         print(json.dumps({'event':'ready','run':parent.name,'load_seconds':round(time.monotonic()-started,2),'speculative.types':spec}),flush=True)
         if not continuation and not bfcl_continuation:
-            speed=create_run(title+' fixed length speed','fixed-length-speed',config={'parent_run':parent.name,'model':metadata,'profile':profile},run_id=parent.name+'-speed',period=period); children.append(speed.name)
+            speed=create_run(title+' fixed length speed','placement64k' if placement else 'fixed-length-speed',config={'parent_run':parent.name,'model':metadata,'profile':profile,**({'stage':placement,'repeat':a.repeat} if placement else {})},run_id=parent.name+'-speed',period=period); children.append(speed.name)
             sm=load(speed/'manifest.json'); snapshot_sources(speed); sm.update(status='running',started_at=now());save(speed/'manifest.json',sm)
             try:
-                summary=module('mtp_speed',ROOT/'benchmarks/mtp_speed.py').collect(speed,'http://127.0.0.1:8089',alias,count=128 if a.pilot else 256,repeats=1 if a.pilot else 3)
+                if placement:
+                    summary=module('placement64k',ROOT/'benchmarks/placement64k.py').collect(speed,'http://127.0.0.1:8089',alias,placement,a.repeat)
+                else:
+                    summary=module('mtp_speed',ROOT/'benchmarks/mtp_speed.py').collect(speed,'http://127.0.0.1:8089',alias,count=128 if a.pilot else 256,repeats=1 if a.pilot else 3)
                 if a.mtp=='on': assert summary['draft_tokens']>0,'MTP requested but no draft tokens observed'
                 else: assert summary['draft_tokens']==0,'Unexpected draft tokens in MTP OFF control'
                 sm.update(status='complete',completed_at=now()); save(speed/'manifest.json',sm)
@@ -146,4 +152,4 @@ def run(a):
     print(json.dumps({'event':'cell_complete','run':parent.name}),flush=True)
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--id',required=True);p.add_argument('--model-manifest',required=True);p.add_argument('--profile',default='configs/qwen38-35b-distill-iq3m-64k.json');p.add_argument('--mtp',choices=['off','on'],required=True);p.add_argument('--cpu-moe',type=int,default=34);p.add_argument('--load-mode',choices=['none','mmap']);p.add_argument('--pilot',action='store_true');p.add_argument('--speed-only',action='store_true');p.add_argument('--benchmark-python',type=pathlib.Path,default=sys.executable);p.add_argument('--continuation-plan',type=pathlib.Path);p.add_argument('--bfcl-continuation-plan',type=pathlib.Path);p.add_argument('--period');run(p.parse_args())
+    p=argparse.ArgumentParser();p.add_argument('--id',required=True);p.add_argument('--model-manifest',required=True);p.add_argument('--profile',default='configs/qwen38-35b-distill-iq3m-64k.json');p.add_argument('--mtp',choices=['off','on'],required=True);p.add_argument('--cpu-moe',type=int,default=34);p.add_argument('--load-mode',choices=['none','mmap']);p.add_argument('--pilot',action='store_true');p.add_argument('--speed-only',action='store_true');p.add_argument('--benchmark-python',type=pathlib.Path,default=sys.executable);p.add_argument('--continuation-plan',type=pathlib.Path);p.add_argument('--bfcl-continuation-plan',type=pathlib.Path);p.add_argument('--period');p.add_argument('--placement',choices=['screen','confirmation']);p.add_argument('--repeat',type=int,default=0);run(p.parse_args())
