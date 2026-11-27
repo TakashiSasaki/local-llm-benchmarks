@@ -143,7 +143,7 @@ class PlacementEvidence(unittest.TestCase):
              mock.patch.object(ranking, 'profile', side_effect=lambda run: (run,)), \
              mock.patch.object(ranking, 'quality', side_effect=quality), \
              mock.patch.object(ranking, 'verify', return_value={'cases': {'near_limit': {'quality': {'passed': True}}},
-                                                               'sampled_memory_pass': True, 'native_thinking': {'passed': True},
+                                                               'stage': 'capacity', 'sampled_memory_pass': True, 'native_thinking': {'passed': True},
                                                                'paging_samples': 6, 'sustained_page_inputs_observed': False}):
             result = ranking.rank({key: candidates[key] for key in ('base', 'fast')}, candidates, candidates, 'base', 'control')
 
@@ -210,6 +210,23 @@ class PlacementEvidence(unittest.TestCase):
             admission = runner.admit_quality_reference('period-006-test-longscreen', matrix)
         self.assertEqual(admission['selected'], 'cpu33')
         self.assertEqual([row['sampled_memory_pass'] for row in admission['candidates']], [False, True])
+
+    def test_quality_admission_requires_both_boundary_requests_and_paging(self):
+        names = ('qualified', 'missing-thought', 'paging', 'guard-stop')
+        matrix = {'candidates': dict.fromkeys(names)}
+        manifest = {'status': 'complete', 'config': {'stage': 'capacity', 'matrix': matrix}}
+        summary = {'cells': [{'candidate': name, 'run': name, 'status': 'failed' if name == 'guard-stop' else 'complete'}
+                             for name in names]}
+        fitted = {'stage': 'capacity', 'cases': {'near_limit': {'quality': {'passed': True}}},
+                  'native_thinking': {'passed': True}, 'sampled_memory_pass': True,
+                  'paging_samples': 21, 'sustained_page_inputs_observed': False}
+        evidence = [fitted, dict(fitted, native_thinking={'passed': False}), dict(fitted, sustained_page_inputs_observed=True)]
+        with mock.patch.object(runner, 'validate_run', return_value=manifest), \
+             mock.patch.object(runner, 'load', return_value=summary), \
+             mock.patch.object(verifier, 'verify', side_effect=evidence) as verify:
+            rows = runner.admit_quality_candidates('capacity', matrix)['cells']
+        self.assertEqual([row['admitted'] for row in rows], [True, False, False, False])
+        self.assertEqual([call.args[0] for call in verify.call_args_list], list(names[:3]))
 
     def test_screening_normalizes_each_trial_to_its_own_matched_reference(self):
         def report(block, candidate, reference_time, candidate_time):

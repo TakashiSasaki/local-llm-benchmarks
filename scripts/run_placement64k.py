@@ -98,14 +98,38 @@ def admit_quality_reference(block, matrix):
     return {'longscreen_block': block, 'selected': selected, 'candidates': choices}
 
 
-def run(block, stage, names, repeats, triage_block=None, quality_reference_from=None, matrix_path=MATRIX):
+def admit_quality_candidates(block, matrix):
+    sys.path.insert(0, str(ROOT / 'tools'))
+    from verify_placement64k import capacity_passed, verify
+
+    path = resolve_run(block)
+    manifest = validate_run(path)
+    assert manifest['status'] == 'complete' and manifest['config']['stage'] == 'capacity', block
+    assert manifest['config']['matrix'] == matrix, 'Quality candidates must use the boundary matrix'
+    admission = []
+    for cell in load(path / 'summary.json')['cells']:
+        row = {'candidate': cell['candidate'], 'capacity_run': cell['run'], 'capacity_status': cell['status'], 'admitted': False}
+        if cell['status'] == 'complete':
+            evidence = verify(cell['run'])
+            row.update(admitted=capacity_passed(evidence), sampled_memory_pass=evidence['sampled_memory_pass'],
+                       paging_samples=evidence['paging_samples'], sustained_page_inputs=evidence['sustained_page_inputs_observed'],
+                       fixed_retrieval_passed=evidence['cases']['near_limit']['quality']['passed'],
+                       native_thinking_passed=bool(evidence.get('native_thinking') and evidence['native_thinking']['passed']))
+        admission.append(row)
+    assert len({row['candidate'] for row in admission}) == len(admission), 'Expected one boundary cell per candidate'
+    return {'capacity_block': block, 'cells': admission}
+
+
+def run(block, stage, names, repeats, triage_block=None, quality_reference_from=None, matrix_path=MATRIX, quality_from_capacity=None):
     matrix = load(ROOT / matrix_path)
     if triage_block and (stage != 'longscreen' or names is not None or repeats != 1):
         raise ValueError('A triage-derived longscreen uses its own candidate list and one pass')
-    if quality_reference_from and (stage != 'quality' or names is not None or repeats != 1):
-        raise ValueError('Automatic quality reference selection requires a single quality pass and no explicit candidates')
+    if quality_reference_from or quality_from_capacity:
+        if stage != 'quality' or names is not None or repeats != 1 or (quality_reference_from and quality_from_capacity):
+            raise ValueError('Automatic quality selection requires one quality pass and one source block')
     admission = admit_longscreen(triage_block, matrix) if triage_block else None
     reference = admit_quality_reference(quality_reference_from, matrix) if quality_reference_from else None
+    qualification = admit_quality_candidates(quality_from_capacity, matrix) if quality_from_capacity else None
     if admission is not None:
         names = [row['candidate'] for row in admission if row['admitted']]
     elif reference is not None:
@@ -113,6 +137,11 @@ def run(block, stage, names, repeats, triage_block=None, quality_reference_from=
         if reference['selected'] is None:
             raise ValueError('Neither planned F16 quality reference passed the longscreen memory gate')
         names = [reference['selected']]
+    elif qualification is not None:
+        print(json.dumps({'event': 'quality_candidate_admission', **qualification}), flush=True)
+        names = [row['candidate'] for row in qualification['cells'] if row['admitted']]
+        if not names:
+            raise ValueError('No candidate passed fixed retrieval, native thinking, and the boundary resource checks')
     elif names is None:
         names = list(matrix['candidates'])
     if not names or len(set(names)) != len(names) or any(name not in matrix['candidates'] for name in names):
@@ -135,6 +164,8 @@ def run(block, stage, names, repeats, triage_block=None, quality_reference_from=
         save(path / 'configs/quality-preflight.json', quality_preflight)
     if reference is not None:
         save(path / 'configs/quality-reference-selection.json', reference)
+    if qualification is not None:
+        save(path / 'configs/quality-candidate-admission.json', qualification)
     snapshot_sources(path)
     manifest = load(path / 'manifest.json')
     manifest.update(status='running', started_at=now())
@@ -183,6 +214,8 @@ if __name__ == '__main__':
     parser.add_argument('--repeats', type=int, default=1)
     parser.add_argument('--matrix', type=pathlib.Path, default=MATRIX, help='Placement matrix JSON relative to the repository or absolute')
     parser.add_argument('--triage-block', help='Extend every verified completion of this finished triage block to the longscreen')
-    parser.add_argument('--quality-reference-from', help='Select the planned F16 reference using this completed longscreen block')
+    quality_source = parser.add_mutually_exclusive_group()
+    quality_source.add_argument('--quality-reference-from', help='Select the planned F16 reference using this completed longscreen block')
+    quality_source.add_argument('--quality-from-capacity', help='Run the quality tests for verified passes in this completed capacity block')
     args = parser.parse_args()
-    run(args.block, args.stage, args.candidate, args.repeats, args.triage_block, args.quality_reference_from, args.matrix)
+    run(args.block, args.stage, args.candidate, args.repeats, args.triage_block, args.quality_reference_from, args.matrix, args.quality_from_capacity)

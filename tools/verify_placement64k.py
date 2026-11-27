@@ -93,6 +93,14 @@ def verify_workload(dataset, rows):
     assert [[row['id'], row['input'], row['output']] for row in rows] == [['warmup', 128, 64], *expected], 'Workload IDs, order or token lengths differ'
 
 
+def capacity_passed(evidence):
+    near = evidence['cases'].get('near_limit')
+    native = evidence.get('native_thinking')
+    return bool(evidence['stage'] == 'capacity' and near and native and near['quality']['passed'] and native['passed']
+                and evidence['sampled_memory_pass'] and evidence['paging_samples'] >= 3
+                and evidence['sustained_page_inputs_observed'] is False)
+
+
 def verify(run_id, root=ROOT):
     parent = resolve_run(run_id, root)
     child = resolve_run(run_id + '-speed', root)

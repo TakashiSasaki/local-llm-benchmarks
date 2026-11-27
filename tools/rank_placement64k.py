@@ -16,7 +16,7 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / 'src'))
 from local_llm_benchmarks.study import ROOT, load, resolve_run, sha, validate_run
 from local_llm_benchmarks.output_errors import is_output_parser_error
-from verify_placement64k import verify, verify_launch
+from verify_placement64k import capacity_passed, verify, verify_launch
 
 WORKLOADS = ('short', 'medium', 'long', 'long_generation')
 QUALITY_GATES = {'humaneval': (20, 1), 'bfcl': (80, 4)}
@@ -206,11 +206,7 @@ def rank(confirms, limits, qualities, reference, quality_reference):
                 if cell['status'] != 'complete':
                     continue
                 evidence = verify(cell['run'])
-                near = evidence['cases'].get('near_limit')
-                native = evidence.get('native_thinking')
-                if (near and native and near['quality']['passed'] and native['passed'] and evidence['sampled_memory_pass']
-                        and evidence['paging_samples'] >= 3 and evidence['sustained_page_inputs_observed'] is False
-                        and profile(cell['run']) == recipe):
+                if capacity_passed(evidence) and profile(cell['run']) == recipe:
                     successful.append(cell['run'])
             assert successful, 'No passing boundary retrieval, native thinking and memory check for this profile'
             scores = quality(qualities.get(candidate, []), recipe)
