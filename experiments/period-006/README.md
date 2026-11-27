@@ -646,3 +646,11 @@ Q4_K_M・F16対照、IQ3_M 30層・キャッシュ512 MiB、IQ3_M 29層・キャ
 | HumanEval Thinking ON | 19 | 54.85／2,029 | 49.42／1,962 | 72.18／2,658 | 0.802、15／19 |
 
 HumanEval Thinking ONでは両IQ3_M構成が20／20で、3構成に共通して正答した19問では30層・キャッシュありが設問ごとの時間比の中央値で約19.8%短かった。30層構成はCPU側へ置くexpertの層数とキャッシュ設定が異なり、Thinking ONの出力長も変わった。この比較は自然に終わった正答例の所要時間を示す。各構成の上限到達・誤答は全件集計に保存した。採用時の速度順位は独立した入力・固定出力長での反復に基づく。[速度の評価手順](PLAN.md)
+
+### 共通対照・マイクロバッチ128の品質、BFCL Thinking OFF
+
+2026-11-27 21:59:01 JSTに固定80問を完了し、**72／80問正答**。Q4_K_M・F16対照は74／80、下限は70／80。80件のリクエストは対照とモデル別名を除いて同一で、固定版AST採点器で全応答を再採点した。対照と両者正答70問、両者誤答4問、対照のみ正答4問、共通対照のみ正答2問。共通対照は境界試験と同じIQ3_M、CPU MoE 29層、キャッシュ0、mmap、GPU Q8_0 K/V、MTP OFF。[共通対照の集計](../../runs/period-006-placement-quality-20261127-firstverified-iq3m-q8-cpu29-off-r1-bfcl-off/summary.json) / [問題別採点](../../runs/period-006-placement-quality-20261127-firstverified-iq3m-q8-cpu29-off-r1-bfcl-off/summaries/bfcl-cases.json) / [Q4_K_M対照](../../runs/period-006-placement-quality-20261127-q4-pinned-q4-f16-cpu32-pinned-r1-bfcl-off/summary.json)
+
+正答内訳はsimple_python 18／20、multiple 19／20、parallel 18／20、irrelevance 17／20。終了理由は `tool_calls` 62件、`stop` 18件。思考欄、出力上限到達、空回答と出力パーサーエラーは0件。出力は最小9・中央値68.5・最大981トークン、リクエスト時間は中央値5.22秒、合計504.34秒。ツール関数自体は実行していない。
+
+同じ29層でマイクロバッチ512にした構成との差は実行引数の `-ub` のみで、リクエストは同一だった。両者正答71問、両者誤答7問。128のみが `multiple_22`、512のみが `irrelevance_26` に正答した。両構成が正答し自然終了した71問では、設問ごとの応答時間比512÷128の中央値は0.713、512が短かったのは68問。各条件1起動で、生成長も設問ごとに実測した自然終了時の比較。続けて共通対照のThinking ONを実行する。[512の集計](../../runs/period-006-placement-quality-20261127-firstverified-iq3m-q8-cpu29-ub512-r1-bfcl-off/summary.json)
