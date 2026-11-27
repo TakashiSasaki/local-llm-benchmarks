@@ -56,6 +56,7 @@ class PlacementEvidence(unittest.TestCase):
         self.assertEqual(result['allocations'][0]['mib'], 254.2)
         self.assertEqual(result['allocations'][0]['configured_cpu_share_percent'], 50)
         self.assertEqual(result['shutdown_counters'][0]['misses_on_cpu'], 6)
+        self.assertEqual(result['shutdown_counters'][0]['observed_cpu_miss_percent'], 50)
         self.assertEqual(result['large_batch_copies'], [{'expert_copies': 330849, 'mib': 154516.83}])
         with self.assertRaises(AssertionError):
             verifier.moe_cache_evidence(shutdown.replace('(6 on', '(13 on'))

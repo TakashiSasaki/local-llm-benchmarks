@@ -64,6 +64,7 @@ def moe_cache_evidence(log):
         assert hits + misses > 0 and cpu_misses <= misses
         assert abs(float(hit_rate) - 100 * hits / (hits + misses)) <= 0.006
         counts.append({'ubatch': op + '8', 'hits': hits, 'misses': misses, 'misses_on_cpu': cpu_misses,
+                       'observed_cpu_miss_percent': 100 * cpu_misses / misses if misses else None,
                        'hit_percent': float(hit_rate), 'uploaded_mib': float(uploaded)})
     copies = [{'expert_copies': int(experts), 'mib': float(size)} for experts, size in CACHE_COPY.findall(log)]
     return {'allocations': allocations, 'shutdown_counters': counts, 'large_batch_copies': copies}
