@@ -10,6 +10,7 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import rank_placement64k as ranking
 import run_placement64k as runner
 import verify_placement64k as verifier
+import compare_placement64k_screen as screening
 from local_llm_benchmarks.placement64k import CONFIRMATION_FIXTURE, FIXTURE
 from verify_placement64k import load, sha, verify_workload
 
@@ -95,3 +96,30 @@ class PlacementEvidence(unittest.TestCase):
             admission = runner.admit_longscreen('period-006-test', matrix)
         self.assertEqual([row['candidate'] for row in admission if row['admitted']], ['slow', 'fast'])
         self.assertEqual([call.args[0] for call in verify.call_args_list], ['slow', 'fast'])
+
+    def test_screen_comparison_keeps_workload_leaders_and_rejects_changed_recipe(self):
+        names = ('short-winner', 'long-winner')
+        matrix = {'candidates': dict.fromkeys(names), 'comparators': {'latency': names[0]}}
+        triage = {name: {'status': 'complete', 'run': f'triage-{name}'} for name in names}
+        longscreen = {name: {'status': 'complete', 'run': f'longscreen-{name}'} for name in names}
+        admission = {'triage_run': 'triage', 'cells': [
+            {'candidate': name, 'run': row['run'], 'triage_status': 'complete', 'admitted': True}
+            for name, row in triage.items()]}
+
+        def evidence(run, _root):
+            stage, name = run.split('-', 1)
+            workloads = ('short', 'long_generation') if stage == 'triage' else ('medium', 'long')
+            seconds = 1 if name == (names[0] if stage == 'triage' else names[1]) else 2
+            return {'stage': stage, 'run': run, 'cases': {case: {'seconds': seconds, 'request_sha256': case} for case in workloads},
+                    'min_ram_bytes': 2**32, 'peak_gpu_mib': 7000, 'sampled_memory_pass': True, 'moe_cache': {}}
+
+        with mock.patch.object(screening, 'read_block', side_effect=lambda _, stage, _root: (matrix, triage if stage == 'triage' else longscreen)), \
+             mock.patch.object(screening, 'load', return_value=admission), \
+             mock.patch.object(screening, 'verify', side_effect=evidence), \
+             mock.patch.object(screening, 'profile', side_effect=lambda run, _root: run.split('-', 1)[1]) as recipe:
+            measured = screening.comparison('triage', 'longscreen')
+            self.assertEqual(measured['workload_leaders']['short'], names[0])
+            self.assertEqual(measured['workload_leaders']['long'], names[1])
+            recipe.side_effect = lambda run, _root: run
+            with self.assertRaisesRegex(AssertionError, 'Placement changed'):
+                screening.comparison('triage', 'longscreen')

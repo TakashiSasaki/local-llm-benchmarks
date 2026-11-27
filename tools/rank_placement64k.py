@@ -9,7 +9,7 @@ import statistics
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / 'src'))
-from local_llm_benchmarks.study import load, resolve_run, validate_run
+from local_llm_benchmarks.study import ROOT, load, resolve_run, validate_run
 from verify_placement64k import verify
 
 WORKLOADS = ('short', 'medium', 'long', 'long_generation')
@@ -29,8 +29,8 @@ def cells(blocks):
     return groups
 
 
-def profile(run_id):
-    parent = resolve_run(run_id)
+def profile(run_id, root=ROOT):
+    parent = resolve_run(run_id, root)
     manifest = load(parent / 'manifest.json')
     config = manifest['config']['profile']
     runtime = load(parent / 'configs/runtime-file-verification.json')
