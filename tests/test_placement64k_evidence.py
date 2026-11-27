@@ -43,6 +43,17 @@ class PlacementEvidence(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, 'Workload IDs'):
             verify_workload(dataset, rows[:-2] + rows[-2:][::-1])
 
+    def test_cache_allocation_and_cpu_misses_are_distinct_evidence(self):
+        startup = 'I impl: CUDA0 MoE cache size = 254.20 MiB for 10428.00 MiB of host experts, 50% of the misses on the CPU'
+        shutdown = 'I llama_moe_cache: ubatch  > 8: hits = 8, misses = 12 (6 on the CPU), hit rate = 40.00%, uploaded = 9.25 MiB'
+        self.assertEqual(verifier.moe_cache_evidence(startup)['shutdown_counters'], [])
+        result = verifier.moe_cache_evidence(startup + '\n' + shutdown)
+        self.assertEqual(result['allocations'][0]['mib'], 254.2)
+        self.assertEqual(result['allocations'][0]['configured_cpu_share_percent'], 50)
+        self.assertEqual(result['shutdown_counters'][0]['misses_on_cpu'], 6)
+        with self.assertRaises(AssertionError):
+            verifier.moe_cache_evidence(shutdown.replace('(6 on', '(13 on'))
+
     def test_different_quality_requests_cannot_qualify_faster_candidate(self):
         def confirmation(cells):
             name = cells[0]['candidate']

@@ -12,6 +12,21 @@ from local_llm_benchmarks.placement64k import fixture_path, workload_cases
 
 SAMPLER = {'temperature': 0, 'top_k': 0, 'top_p': 1, 'min_p': 0, 'repeat_penalty': 1,
            'seed': 42, 'ignore_eos': True, 'stream': True}
+CACHE_ALLOC = re.compile(r'(\w+) MoE cache size =\s*([\d.]+) MiB for ([\d.]+) MiB of host experts, ([\d.]+)% of the misses on the CPU')
+CACHE_STATS = re.compile(r'llama_moe_cache: ubatch\s+(<=|>)\s+8: hits = (\d+), misses = (\d+) \((\d+) on the CPU\), hit rate = ([\d.]+)%, uploaded = ([\d.]+) MiB')
+
+
+def moe_cache_evidence(log):
+    allocations = [{'device': device, 'mib': float(size), 'host_experts_mib': float(host), 'configured_cpu_share_percent': float(share)}
+                   for device, size, host, share in CACHE_ALLOC.findall(log)]
+    counts = []
+    for op, hit, miss, cpu, hit_rate, uploaded in CACHE_STATS.findall(log):
+        hits, misses, cpu_misses = int(hit), int(miss), int(cpu)
+        assert hits + misses > 0 and cpu_misses <= misses
+        assert abs(float(hit_rate) - 100 * hits / (hits + misses)) <= 0.006
+        counts.append({'ubatch': op + '8', 'hits': hits, 'misses': misses, 'misses_on_cpu': cpu_misses,
+                       'hit_percent': float(hit_rate), 'uploaded_mib': float(uploaded)})
+    return {'allocations': allocations, 'shutdown_counters': counts}
 
 
 def verify_workload(dataset, rows):
@@ -94,9 +109,11 @@ def verify(run_id, root=ROOT):
                 if sample.get('windows_counters') and any(start <= sample['monotonic'] <= end for start, end in active_windows)]
     high = [item['pages_input_per_second'] >= 1024 for item in counters if item['pages_input_per_second'] is not None]
     sustained = any(all(high[index:index + 3]) for index in range(len(high) - 2))
+    cache = moe_cache_evidence((parent / 'logs/llama-server.log').read_text(encoding='utf-8', errors='replace'))
     return {'run': run_id, 'stage': dataset['stage'], 'cases': result, 'min_ram_bytes': minimum,
             'model_sha256': model['sha256'], 'runtime_sha256': runtime['sha256'], 'fixture_sha256': dataset['sha256'],
             'peak_gpu_mib': maximum, 'samples': len(samples), 'paging_samples': len(high),
+            'moe_cache': cache, 'shutdown': cleanup.get('shutdown'),
             'sustained_page_inputs_observed': sustained if high else None,
             'sampled_memory_pass': minimum >= profile['minimum_available_ram_bytes'] and maximum <= profile['maximum_gpu_used_mib']}
 

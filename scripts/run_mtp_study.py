@@ -1,5 +1,5 @@
 """Owned Windows server for a quantization/MTP cell; immutable child runs."""
-import argparse, hashlib, importlib.util, json, os, pathlib, re, socket, subprocess, sys, threading, time, urllib.request
+import argparse, ctypes, hashlib, importlib.util, json, os, pathlib, re, signal, socket, subprocess, sys, threading, time, urllib.request
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]/'src'))
 from local_llm_benchmarks.study import ROOT,create_run,load,save,sha,snapshot_sources,now
 from local_llm_benchmarks import memory_windows as memory
@@ -13,6 +13,22 @@ def capability_conditions(continuation=None,bfcl_continuation=None):
     if continuation:return [("humaneval","on")]
     if bfcl_continuation:return [("bfcl","on"),("humaneval","off"),("humaneval","on")]
     return [(suite,thinking) for suite in ["bfcl","humaneval"] for thinking in ["off","on"]]
+
+def stop_owned_server(server, graceful):
+    if server is None:
+        return {'method':'not-started'}
+    if server.poll() is not None:
+        return {'method':'already-exited','return_code':server.returncode}
+    result = {'method':'terminate'}
+    if graceful:
+        try:
+            server.send_signal(signal.CTRL_BREAK_EVENT)
+            return {'method':'ctrl-break','return_code':server.wait(timeout=30)}
+        except (OSError, subprocess.TimeoutExpired) as error:
+            result['ctrl_break_error'] = type(error).__name__
+    server.terminate()
+    result['return_code'] = server.wait(timeout=30)
+    return result
 
 def run(a):
     metadata=load(ROOT/a.model_manifest); profile=load(ROOT/a.profile)
@@ -35,6 +51,8 @@ def run(a):
     if a.load_mode:args+=['--load-mode',a.load_mode]
     args += ['--spec-type','draft-mtp' if a.mtp=='on' else 'none']
     if a.mtp=='on': args += ['--spec-draft-n-max','3','--spec-draft-p-min','0','--spec-draft-ngl','all','--spec-draft-n-ubatch','128','--spec-draft-type-k','f16','--spec-draft-type-v','f16']
+    cache_requested = '--moe-cache-mib' in args and int(args[args.index('--moe-cache-mib')+1]) > 0
+    cache_graceful_stop = bool((placement or quality_only) and cache_requested and ctypes.windll.kernel32.GetConsoleCP())
     profile.update(profile_id=alias,model=str(model),model_hash=metadata['sha256'],server_args=args,status='Isolated matched placement quantization/MTP experiment',mtp=a.mtp)
     title=metadata['model']+' '+metadata['quantization']+' MTP '+a.mtp+(' preflight' if a.pilot else ' speed only 64K' if a.speed_only else ' quality 64K' if quality_only else ' 64K')
     parent=create_run(title,'mtp-preflight' if a.pilot else 'mtp-speed-only' if a.speed_only else 'quantization-mtp',config={'model':metadata,'profile':profile,'pilot':a.pilot,'speed_only':a.speed_only,'historical_comparison':'Fresh placement at '+str(a.cpu_moe)+' CPU MoE layers. Prior runs have several placements; compare their recorded CPU count and load-mode. Matched controls are required to attribute paired timing differences.'},run_id=a.id,experiment_type='capacity' if a.pilot else 'benchmark',period=getattr(a,'period',None))
@@ -71,7 +89,8 @@ def run(a):
             save(parent/'configs'/('continuation-plan.json' if continuation else 'bfcl-continuation-plan.json'),plan)
         save(parent/'configs/server-command.json',{'args':command})
         started=time.monotonic()
-        with (parent/'logs/llama-server.log').open('wb') as log: server=subprocess.Popen(command,cwd=binary.parent,stdout=log,stderr=subprocess.STDOUT,creationflags=subprocess.CREATE_NO_WINDOW)
+        launch_flags = subprocess.CREATE_NEW_PROCESS_GROUP if cache_graceful_stop else subprocess.CREATE_NO_WINDOW
+        with (parent/'logs/llama-server.log').open('wb') as log: server=subprocess.Popen(command,cwd=binary.parent,stdout=log,stderr=subprocess.STDOUT,creationflags=launch_flags)
         mon=memory.Monitor(server.pid,parent/'logs/memory.jsonl',detailed=profile.get('detailed_memory',False)).start()
         def guard():
             low=0; high_gpu=0
@@ -151,9 +170,9 @@ def run(a):
         raise
     finally:
         stop.set()
-        if server and server.poll() is None:server.terminate();server.wait(timeout=30)
+        shutdown = stop_owned_server(server,cache_graceful_stop and manifest['status']=='complete' and not guard_hits)
         if mon:save(parent/'summaries/memory.json',mon.stop())
-        save(parent/'configs/cleanup.json',{'server_stopped':server is None or server.poll() is not None,'resource_guard':guard_hits,'child_runs':children})
+        save(parent/'configs/cleanup.json',{'server_stopped':server is None or server.poll() is not None,'resource_guard':guard_hits,'child_runs':children,'shutdown':shutdown})
         save(parent/'manifest.json',manifest)
     print(json.dumps({'event':'cell_complete','run':parent.name}),flush=True)
 
