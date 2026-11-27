@@ -73,3 +73,18 @@ Get-Content "$run/summaries/memory.json" -Raw
 マイクロバッチ512の2構成を比べると、30層構成はホストに330.00 MiB多く重みを置き、511.24 MiBのキャッシュを確保した。GPU上のモデル重みとexpertキャッシュの合計は181.24 MiB多く、システム全体の専用VRAMピーク差は208 MiBだった。29層でマイクロバッチ128から512にすると、重み・KV・再帰状態の割当は同じで、作業領域がCUDA0で66.00 MiB、CUDA_Hostで60.01 MiB増えた。CUDA_HostはホストRAM上のピン留め領域。VRAMピークと最小空きRAMは構成ごとに各1起動の観測値。[30層・キャッシュありの起動ログ](../../runs/period-006-placement-capacity-20261127-firstverified-iq3m-q8-cpu30-cache512-share95-ub512-r1/logs/llama-server.log) / [29層・512の起動ログ](../../runs/period-006-placement-capacity-20261127-firstverified-iq3m-q8-cpu29-ub512-r1/logs/llama-server.log) / [29層・128の起動ログ](../../runs/period-006-placement-capacity-20261127-firstverified-iq3m-q8-cpu29-off-r1/logs/llama-server.log)
 
 30層構成の正常終了ログは、`ubatch <= 8` 区分でヒット82,885、ミス191,182、そのうちCPU処理181,255（ミスの94.81%）を記録した。ヒット率30.24%、直接参照経路のGPUアップロード13,974.98 MiB。大きいバッチの作業領域へのGPU内コピーは211,521件、98,470.97 MiB。各値は予熱、固定長、Thinking ONを含む起動内の累計で、区分内のミスを分母にした値。CPUとCUDAの演算子ごとの証拠は、上のマイクロバッチ128診断を参照。[正常終了の記録](../../runs/period-006-placement-capacity-20261127-firstverified-iq3m-q8-cpu30-cache512-share95-ub512-r1/configs/cleanup.json)
+
+### 境界負荷中の共有GPUメモリと稼働状態
+
+上の3起動の `near_limit`、`near_limit_thinking` の開始単調時刻から応答終了までに採られたサンプルを抽出した。WindowsのGPU Process Memoryカウンターには、各サンプルで対象サーバーPIDの共有GPUメモリの値が1件あった。CPU使用率はシステム全体の中央値。GPUの温度とSMクロックは同じ区間の `nvidia-smi` の値。各区間のSMクロック中央値は2,250 MHzだった。
+
+| CPU MoE・キャッシュ指定・マイクロバッチ | 負荷 | GPU／Windowsサンプル数 | 共有GPUメモリ（MiB） | CPU使用率中央値（%） | GPU最高温度（°C） | SMクロック最小（MHz） |
+|---|---|---:|---:|---:|---:|---:|
+| 30層・512 MiB・512 | 固定長 | 69／9 | 160 | 19 | 75 | 1,920 |
+| 30層・512 MiB・512 | Thinking ON | 62／7 | 160 | 24 | 75 | 1,920 |
+| 29層・なし・512 | 固定長 | 66／8 | 160 | 28 | 75 | 1,920 |
+| 29層・なし・512 | Thinking ON | 58／8 | 160 | 18.5 | 77 | 1,890 |
+| 29層・なし・128 | 固定長 | 178／22 | 100 | 25 | 74 | 2,115 |
+| 29層・なし・128 | Thinking ON | 171／22 | 100 | 22.5 | 72 | 2,100 |
+
+各行の共有GPUメモリは観測区間内の全Windowsサンプルで同じ値だった。システム全体の専用VRAMは前表の指標。CPUパッケージ温度と実効クロックは既存の時系列で欠測。20:21 JSTのWindowsセンサー確認では、プロセッサカウンターはOSの `MaxClockSpeed` と同じ4,001 MHzを返し、温度の取得元はファームウェアが報告するACPIサーマルゾーン `\_TZ.THRM` だった。このゾーンとCPUパッケージの対応は確認できていない。[30層・キャッシュありの時系列](../../runs/period-006-placement-capacity-20261127-firstverified-iq3m-q8-cpu30-cache512-share95-ub512-r1/logs/memory.jsonl) / [29層・512の時系列](../../runs/period-006-placement-capacity-20261127-firstverified-iq3m-q8-cpu29-ub512-r1/logs/memory.jsonl) / [29層・128の時系列](../../runs/period-006-placement-capacity-20261127-firstverified-iq3m-q8-cpu29-off-r1/logs/memory.jsonl) / [WindowsのACPI温度定義](https://learn.microsoft.com/en-us/windows-hardware/design/device-experiences/design-guide)
