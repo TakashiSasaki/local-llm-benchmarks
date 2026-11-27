@@ -493,3 +493,17 @@ IQ3_MのCPU MoE 29層、mmap、Q8_0のGPU KV、MTP OFF、expertキャッシュ0�
 60Kの総時間は231.20秒（65.46%）短縮した。4負荷の時間比の幾何平均は、補足行列の128を分母にして512が0.5025。当初の行列の256は、その行列で再利用した128対照を分母にして0.7079。両行列の128対照では4負荷の生成トークン列もすべて一致し、32K／60Kの総時間は189.487→188.130秒、357.881→353.192秒。補足対照の32K測定中に同じPCで補足初期試験の保存処理を行い、コミットは17:38:29 JST。512の生成トークン列は4,096、32,768、61,440入力で128対照と異なり、2,048出力で一致した。[補足対照の速度と生データ](../../runs/period-006-placement-longscreen-20261127-microbatch-iq3m-q8-cpu29-off-r1-speed/summary.json) / [512の速度と生データ](../../runs/period-006-placement-longscreen-20261127-microbatch-iq3m-q8-cpu29-ub512-r1-speed/summary.json)
 
 長文試験の最大専用VRAMは6,791→6,849 MiB、最小空きRAMは3.94→3.85 GiB。両構成でCUDA0に65,536セルのQ8_0 K/V 680 MiB。512側は92メモリサンプルで、負荷中のページ入力は32Kで有効4件・最大63ページ/秒、60Kで有効7件・最大0ページ/秒。この結果をほかの補足構成と合わせ、境界試験に進める順序を決める。[512の起動ログ](../../runs/period-006-placement-longscreen-20261127-microbatch-iq3m-q8-cpu29-ub512-r1/logs/llama-server.log) / [メモリ時系列](../../runs/period-006-placement-longscreen-20261127-microbatch-iq3m-q8-cpu29-ub512-r1/logs/memory.jsonl)
+
+### マイクロバッチ256でのexpert層数とホストRAMの比較
+
+IQ3_M、GPU Q8_0 KV、MTP OFF、キャッシュ0、論理バッチ512、マイクロバッチ256。補足行列の2構成は、当初の29層・mmapに対してそれぞれ `--n-cpu-moe` または `--load-mode` の1項目だけ変更した。初期・長文試験の起動条件、全4負荷のリクエストハッシュと実入出力数を照合した。各負荷・条件1回。時間は秒、VRAMはMiB、空きRAMはGiB。遅延指数は各構成を同じ行列での128対照で正規化した4負荷の幾何平均。[29層mmapの長文実測](../../runs/period-006-placement-longscreen-20261127-a-iq3m-q8-cpu29-ub256-r1-speed/summary.json)
+
+| CPU MoE／読み込み | 4,096／256 | 32,768／256 | 61,440／256 | 128／2,048 | 遅延指数 | 長文の最大VRAM | 長文の最小空きRAM |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 29層／mmap | 20.241 | 116.791 | 209.164 | 55.960 | 0.7079 | 6,801 | 3.77 |
+| 28層／mmap | 20.263 | 113.573 | 204.528 | 54.685 | 0.6940 | 7,195 | 4.00 |
+| 29層／ピン留め | 18.136 | 100.455 | 187.027 | 55.656 | 0.6430 | 6,801 | 9.30 |
+
+28層にするとモデル重み396.00 MiBが `CPU_Mapped` からCUDA0へ移り、最大専用VRAMが394 MiB増えた。60Kは4.64秒短縮し、生成速度は30.36→30.41 tok/s。生成トークン列は4,096入力で29層と一致し、ほか3負荷で分岐した。32K測定中に直前の測定の保存処理を行い、コミットは17:50:58 JST。150メモリサンプルで負荷中のページ入力は32K有効7件・最大3ページ/秒、60K有効11件・最大0ページ/秒。[28層の速度と生データ](../../runs/period-006-placement-longscreen-20261127-microbatch-iq3m-q8-cpu28-ub256-r1-speed/summary.json) / [28層の起動ログ](../../runs/period-006-placement-longscreen-20261127-microbatch-iq3m-q8-cpu28-ub256-r1/logs/llama-server.log)
+
+29層のピン留めではホスト重み10,636.40 MiBが `CPU_Mapped` から `CUDA_Host` に移り、GPUのモデル重みと最大専用VRAMは一致した。60Kは22.14秒短縮し、prefillは306.11→343.62 tok/s、生成は30.36→31.19 tok/s。生成トークン列は4負荷すべてでmmapと一致。長文試験の起動は4.74→14.81秒で、リクエスト時間とは別計測。ピン留めの142メモリサンプルで負荷中のページ入力は32K有効5件・最大0ページ/秒、60K有効11件・最大319ページ/秒。[ピン留めの速度と生データ](../../runs/period-006-placement-longscreen-20261127-microbatch-iq3m-q8-cpu29-none-ub256-r1-speed/summary.json) / [ピン留めの起動ログ](../../runs/period-006-placement-longscreen-20261127-microbatch-iq3m-q8-cpu29-none-ub256-r1/logs/llama-server.log) / [メモリ時系列](../../runs/period-006-placement-longscreen-20261127-microbatch-iq3m-q8-cpu29-none-ub256-r1/logs/memory.jsonl)
