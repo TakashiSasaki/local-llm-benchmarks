@@ -18,6 +18,14 @@
 
 `CUDA_Host` はCUDAにピン留めされたホストRAM。`none` ではホスト側のモデルバッファが `CPU_Mapped` から移り、`CUDA0` のモデルバッファは同量だった。expertがホスト側にある場合でも、実際の演算先はバッチとスケジューラーに依存する。動的キャッシュ使用時は、小さいバッチでキャッシュに当たるexpertをGPUで処理し、キャッシュが満杯になった後のミスの一部を `--moe-cache-cpu-share` に応じてCPUで実行できる。本表はメモリ配置を示す。演算ごとの割当と転送は速度測定と分けた診断試行で確認する。[b12751のMoEキャッシュ仕様](https://github.com/ggml-org/llama.cpp/blob/532d67426bb874f06a8acc6959af81b34206f7f9/docs/moe-cache.md)
 
+### b12751でのexpert単位のキャッシュ
+
+`--moe-cache-mib` で確保したGPU領域は、デバイスとexpertテンソルのレイアウトを共有する層のグループで使う。キャッシュはレイヤー番号とexpert IDごとに選択履歴を持つ。同じマイクロバッチ内の同一expertをまとめて数え、各層で128トークンの半減期を持つ頻度スコアを更新する。追い出す候補は頻度クラスごとの最も古いエントリから選び、経過トークン数をクラスに応じて重み付けする。この仕組みにより、ルーティングで繰り返し選ばれるexpertのGPU上のコピーが残りやすくなる。[頻度スコアとLRU](https://github.com/ggml-org/llama.cpp/blob/532d67426bb874f06a8acc6959af81b34206f7f9/src/llama-moe-cache.cpp#L22-L28) / [追い出しと頻度更新](https://github.com/ggml-org/llama.cpp/blob/532d67426bb874f06a8acc6959af81b34206f7f9/src/llama-moe-cache.cpp#L153-L235) / [グループ化](https://github.com/ggml-org/llama.cpp/blob/532d67426bb874f06a8acc6959af81b34206f7f9/src/llama-moe-cache.cpp#L421-L448)
+
+直接キャッシュを参照するのは、32トークン以下で選ばれうるexpertがキャッシュのスロット数に収まるマイクロバッチ。CPU経路が使えるとき、キャッシュが満杯になるまではミスをGPUへアップロードし、満杯になった後は頻度スコアが低いミスから設定比率に応じてCPUのexpert演算へ回す。終了ログは選択ID数と「トークン当たりの最大選択expert数×8」を比較して、直接参照経路の統計を `ubatch <= 8` と `ubatch > 8` に分ける。32トークンは経路を選ぶ実装上限。実測したCPU担当率の分母は、その区分のキャッシュミス数。[実装上限](https://github.com/ggml-org/llama.cpp/blob/532d67426bb874f06a8acc6959af81b34206f7f9/src/llama-moe-cache.cpp#L362-L375) / [キャッシュとCPU経路の選択](https://github.com/ggml-org/llama.cpp/blob/532d67426bb874f06a8acc6959af81b34206f7f9/src/llama-moe-cache.cpp#L689-L724) / [CPU担当率の適用と統計区分](https://github.com/ggml-org/llama.cpp/blob/532d67426bb874f06a8acc6959af81b34206f7f9/src/llama-moe-cache.cpp#L803-L875)
+
+長文のprefillで大きなマイクロバッチを処理するとき、必要なexpertのうちキャッシュに載っている重みはGPU内で作業領域へコピーできる。生成用キャッシュの置き換えは直接参照経路が担当する。終了ログの `large batches` はGPU内コピーを集計し、同じexpertでも複数のテンソルや呼び出しで加算される。`uploaded` は直接参照経路でミスした重みをGPUへアップロードした量。今回の512 MiB試験では95%設定で `uploaded` が0%設定比93.73%減った。61,440入力の総時間はキャッシュOFFの369.19秒に対して95%設定では399.31秒だった。短いマイクロバッチのヒットや転送量は、生成とprefillを分けて評価する。[GPU内コピーの実装](https://github.com/ggml-org/llama.cpp/blob/532d67426bb874f06a8acc6959af81b34206f7f9/src/llama-moe-cache.cpp#L732-L764) / [長文実測](README.md)
+
 ### MTPのメモリ費用
 
 CPU MoE 29層のON／OFF差は、GPUモデルバッファ856.36 MiB、GPU上の本体再帰状態6.59 MiB、専用VRAMピーク1,054 MiB。本体のKVは両方とも10層分のQ8_0 K/Vで680 MiB。本体のGPU作業領域は374 MiBで一致した。ON時は同じGGUFから草案コンテキストを追加し、65,536セル・1層分のF16 K/Vで128 MiB、CUDA0作業領域27 MiBを確保していた。ON時の本体再帰状態には3トークンのリプレイが含まれる。ここでの差はこの配置とビルドの実測。別の草案長・KV精度にそのまま当てはめることはできない。
