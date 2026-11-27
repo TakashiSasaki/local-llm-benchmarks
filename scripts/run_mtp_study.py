@@ -31,8 +31,9 @@ def run(a):
     if a.mtp=='on': args += ['--spec-draft-n-max','3','--spec-draft-p-min','0','--spec-draft-ngl','all','--spec-draft-n-ubatch','128','--spec-draft-type-k','f16','--spec-draft-type-v','f16']
     profile.update(profile_id=alias,model=str(model),model_hash=metadata['sha256'],server_args=args,status='Isolated matched placement quantization/MTP experiment',mtp=a.mtp)
     title=metadata['model']+' '+metadata['quantization']+' MTP '+a.mtp+(' preflight' if a.pilot else ' speed only 64K' if a.speed_only else ' 64K')
-    parent=create_run(title,'mtp-preflight' if a.pilot else 'mtp-speed-only' if a.speed_only else 'quantization-mtp',config={'model':metadata,'profile':profile,'pilot':a.pilot,'speed_only':a.speed_only,'historical_comparison':'Fresh placement at '+str(a.cpu_moe)+' CPU MoE layers. Prior runs have several placements; compare their recorded CPU count and load-mode. Matched controls are required to attribute paired timing differences.'},run_id=a.id,experiment_type='capacity' if a.pilot else 'benchmark')
+    parent=create_run(title,'mtp-preflight' if a.pilot else 'mtp-speed-only' if a.speed_only else 'quantization-mtp',config={'model':metadata,'profile':profile,'pilot':a.pilot,'speed_only':a.speed_only,'historical_comparison':'Fresh placement at '+str(a.cpu_moe)+' CPU MoE layers. Prior runs have several placements; compare their recorded CPU count and load-mode. Matched controls are required to attribute paired timing differences.'},run_id=a.id,experiment_type='capacity' if a.pilot else 'benchmark',period=getattr(a,'period',None))
     snapshot_sources(parent); manifest=load(parent/'manifest.json'); manifest.update(status='running',started_at=now()); save(parent/'manifest.json',manifest)
+    period=manifest.get('period')
     server=None; mon=None; stop=threading.Event(); guard_hits=[]; children=[]
     try:
         require(parent,a.id,'model-preflight' if a.pilot else 'speed' if a.speed_only else 'model-benchmark')
@@ -84,7 +85,10 @@ def run(a):
             time.sleep(1)
         else: raise TimeoutError('Server load timeout')
         props=api('/props'); bf=module('bfcl_driver',ROOT/'benchmarks/bfcl.py')
-        assert props['build_info'].startswith('b11960-') and props['model_alias']==alias
+        expected_build=profile.get('runtime_build','b11960')
+        assert props['build_info'].startswith(expected_build+'-') and props['model_alias']==alias
+        if profile.get('runtime_commit'):
+            assert props['build_info']==expected_build+'-'+profile['runtime_commit']
         assert props['default_generation_settings']['n_ctx']==65536 and props['total_slots']==1
         spec=props['default_generation_settings']['params']['speculative.types']
         if 'maximum_gpu_used_mib' in profile:
@@ -95,7 +99,7 @@ def run(a):
         save(parent/'configs/server-props.json',bf.public_props(props)); save(parent/'configs/server-load.json',{'seconds':time.monotonic()-started,'pid':server.pid,'speculative.types':spec})
         print(json.dumps({'event':'ready','run':parent.name,'load_seconds':round(time.monotonic()-started,2),'speculative.types':spec}),flush=True)
         if not continuation and not bfcl_continuation:
-            speed=create_run(title+' fixed length speed','fixed-length-speed',config={'parent_run':parent.name,'model':metadata,'profile':profile},run_id=parent.name+'-speed'); children.append(speed.name)
+            speed=create_run(title+' fixed length speed','fixed-length-speed',config={'parent_run':parent.name,'model':metadata,'profile':profile},run_id=parent.name+'-speed',period=period); children.append(speed.name)
             sm=load(speed/'manifest.json'); snapshot_sources(speed); sm.update(status='running',started_at=now());save(speed/'manifest.json',sm)
             try:
                 summary=module('mtp_speed',ROOT/'benchmarks/mtp_speed.py').collect(speed,'http://127.0.0.1:8089',alias,count=128 if a.pilot else 256,repeats=1 if a.pilot else 3)
@@ -112,7 +116,7 @@ def run(a):
             conditions=capability_conditions(continuation,bfcl_continuation)
             for suite,thinking in conditions:
                 require(parent,suite+' thinking '+thinking,'condition')
-                child=create_run(title+' '+suite+' thinking '+thinking,suite,config={'parent_run':parent.name,'model':metadata,'profile':profile},run_id=parent.name+'-'+suite+'-'+thinking); children.append(child.name)
+                child=create_run(title+' '+suite+' thinking '+thinking,suite,config={'parent_run':parent.name,'model':metadata,'profile':profile},run_id=parent.name+'-'+suite+'-'+thinking,period=period); children.append(child.name)
                 command=[str(a.benchmark_python),'-B','-X','utf8',str(ROOT/'benchmarks'/(suite+'.py')),'--run',child.name,'--model',alias,'--thinking',thinking]
                 command+=profile.get('benchmark_extra_args',[])
                 command+=profile.get('benchmark_suite_args',{}).get(suite,[])
@@ -142,4 +146,4 @@ def run(a):
     print(json.dumps({'event':'cell_complete','run':parent.name}),flush=True)
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--id',required=True);p.add_argument('--model-manifest',required=True);p.add_argument('--profile',default='configs/qwen38-35b-distill-iq3m-64k.json');p.add_argument('--mtp',choices=['off','on'],required=True);p.add_argument('--cpu-moe',type=int,default=34);p.add_argument('--load-mode',choices=['none','mmap']);p.add_argument('--pilot',action='store_true');p.add_argument('--speed-only',action='store_true');p.add_argument('--benchmark-python',type=pathlib.Path,default=sys.executable);p.add_argument('--continuation-plan',type=pathlib.Path);p.add_argument('--bfcl-continuation-plan',type=pathlib.Path);run(p.parse_args())
+    p=argparse.ArgumentParser();p.add_argument('--id',required=True);p.add_argument('--model-manifest',required=True);p.add_argument('--profile',default='configs/qwen38-35b-distill-iq3m-64k.json');p.add_argument('--mtp',choices=['off','on'],required=True);p.add_argument('--cpu-moe',type=int,default=34);p.add_argument('--load-mode',choices=['none','mmap']);p.add_argument('--pilot',action='store_true');p.add_argument('--speed-only',action='store_true');p.add_argument('--benchmark-python',type=pathlib.Path,default=sys.executable);p.add_argument('--continuation-plan',type=pathlib.Path);p.add_argument('--bfcl-continuation-plan',type=pathlib.Path);p.add_argument('--period');run(p.parse_args())
