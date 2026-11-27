@@ -59,3 +59,17 @@ Get-Content "$run/summaries/memory.json" -Raw
 `MUL_MAT_ID` の割り当て表示件数はCPUで990→990、CUDA0で2,970→3,960。CPUの `GET_ROWS` は33→363。この集計には起動時のグラフ予約を含み、件数の単位はログ上のノード割り当て。キャッシュありの正常終了時には、`ubatch <= 8` のヒット15,766、ミス35,773、うちCPU処理33,619（93.98%）を収録した。GPUへのアップロードは3,026.72 MiB、大きいバッチのGPU内コピーは25,218件・11,757.28 MiB。後者のカウンターは実処理中の起動内累計。[キャッシュありの終了記録](../../runs/period-006-placement-dispatch-20261127-cache95-iq3m-q8-cpu30-cache512-share95-r1/configs/cleanup.json) / [終了時統計ログ](../../runs/period-006-placement-dispatch-20261127-cache95-iq3m-q8-cpu30-cache512-share95-r1/logs/llama-server.log)
 
 `MCT1` トレースのヘッダーは41ブロック、1トークン当たり8 expert。キャッシュ参照が記録された30ブロックで6,300回の参照と53,040件のexpert IDをパースした。ブロック当たりの異なるexpertは130～235。最多の例はブロック0のID 62が37件、ブロック14のID 156が96件、ブロック29のID 139が87件。ここでの頻度は予熱を含むこの起動の参照に対応し、用途ごとの頻度は実際の入力に依存する。トレースのSHA-256は `1bc80abffa0585791cb25bba3af8e502e20d2d23cb2072f078082ed6ac8b7ca5`。[ルーティングの生トレース](../../runs/period-006-placement-dispatch-20261127-cache95-iq3m-q8-cpu30-cache512-share95-r1/logs/moe-routing.trace)
+
+### 64K境界を通過した3構成の実割当
+
+境界ブロック `20261127-firstverified` の起動・終了ログとメモリ時系列を集計した。3構成ともIQ3_M、b12751、mmap、1スロット65,536、論理バッチ512、Flash Attention ON、MTP OFF。本体のKとVは各10層分のQ8_0でCUDA0に各340.00 MiB、GPU上の再帰状態は各62.81 MiB。表の割当と最大専用VRAMはMiB、最小空き物理RAMはGiB。[境界ブロックの集計](../../runs/period-006-placement-capacity-20261127-firstverified/summary.json)
+
+| CPU MoE・キャッシュ指定・マイクロバッチ | CUDA0モデル | CPU_Mappedモデル | CUDA0 expertキャッシュ | CUDA0作業領域 | CUDA_Host作業領域 | 最大専用VRAM | 最小空きRAM |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 30層・512 MiB、CPUミス担当率95%・512 | 5,134.21 | 10,966.40 | 511.24 | 440.00 | 80.02 | 7,057 | 3.95 |
+| 29層・0 MiB・512 | 5,464.21 | 10,636.40 | 0 | 440.00 | 80.02 | 6,849 | 3.99 |
+| 29層・0 MiB・128 | 5,464.21 | 10,636.40 | 0 | 374.00 | 20.01 | 6,791 | 3.82 |
+
+マイクロバッチ512の2構成を比べると、30層構成はホストに330.00 MiB多く重みを置き、511.24 MiBのキャッシュを確保した。GPU上のモデル重みとexpertキャッシュの合計は181.24 MiB多く、システム全体の専用VRAMピーク差は208 MiBだった。29層でマイクロバッチ128から512にすると、重み・KV・再帰状態の割当は同じで、作業領域がCUDA0で66.00 MiB、CUDA_Hostで60.01 MiB増えた。CUDA_HostはホストRAM上のピン留め領域。VRAMピークと最小空きRAMは構成ごとに各1起動の観測値。[30層・キャッシュありの起動ログ](../../runs/period-006-placement-capacity-20261127-firstverified-iq3m-q8-cpu30-cache512-share95-ub512-r1/logs/llama-server.log) / [29層・512の起動ログ](../../runs/period-006-placement-capacity-20261127-firstverified-iq3m-q8-cpu29-ub512-r1/logs/llama-server.log) / [29層・128の起動ログ](../../runs/period-006-placement-capacity-20261127-firstverified-iq3m-q8-cpu29-off-r1/logs/llama-server.log)
+
+30層構成の正常終了ログは、`ubatch <= 8` 区分でヒット82,885、ミス191,182、そのうちCPU処理181,255（ミスの94.81%）を記録した。ヒット率30.24%、直接参照経路のGPUアップロード13,974.98 MiB。大きいバッチの作業領域へのGPU内コピーは211,521件、98,470.97 MiB。各値は予熱、固定長、Thinking ONを含む起動内の累計で、区分内のミスを分母にした値。CPUとCUDAの演算子ごとの証拠は、上のマイクロバッチ128診断を参照。[正常終了の記録](../../runs/period-006-placement-capacity-20261127-firstverified-iq3m-q8-cpu30-cache512-share95-ub512-r1/configs/cleanup.json)
