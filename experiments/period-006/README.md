@@ -262,3 +262,16 @@ IQ3_M、CPU MoE 29層、mmap、GPU上のQ8_0キー、MTP ON、expertキャッシ
 | 61,440／256 | 360.315 s | 358.592 s | 154／301 | 171／249 |
 
 本体KVは680→520 MiB、草案のF16 KVは128 MiBで一致。長文試験の最大専用VRAMは7,847→7,687 MiB（160 MiB減）で、Q4_0値の255メモリサンプルでの最小空きRAMは2.54 GiB。Q4_0値の有効ページ入力サンプル数と最大値は32Kで11件・60ページ/秒、60Kで20件・524ページ/秒。60Kの生成は30.44→36.38 tok/sだった。Q4_0値の60K試行中の13:54 JST前後に保存済み記録の読み取り検証を行った。今回の1.72秒の総時間差は単発観測であり、品質確認と反復測定で評価する。[Q4_0値の長文実測](../../runs/period-006-placement-longscreen-20261127-a-iq3m-q4v-cpu29-on-r1-speed/summary.json) / [起動ログ](../../runs/period-006-placement-longscreen-20261127-a-iq3m-q4v-cpu29-on-r1/logs/llama-server.log) / [メモリ時系列](../../runs/period-006-placement-longscreen-20261127-a-iq3m-q4v-cpu29-on-r1/logs/memory.jsonl)
+
+### 同じF16 KVのCPU／GPU配置での長文比較
+
+IQ3_M、CPU MoE 29層、mmap、MTP OFF、expertキャッシュ0、マイクロバッチ128。`--no-kv-offload` を変え、F16 KVと再帰状態をCPUまたはGPUに置いた。全4負荷でリクエストと出力トークン列のハッシュが配置間で一致した。各条件1回。
+
+| 入力／出力 | GPU KV総時間 | CPU KV総時間 | GPU KVでの生成 | CPU KVでの生成 |
+|---|---:|---:|---:|---:|
+| 32,768／256 | 197.212 s | 233.404 s | 32.59 tok/s | 8.79 tok/s |
+| 61,440／256 | 354.165 s | 434.977 s | 30.62 tok/s | 6.44 tok/s |
+
+両配置とも65,536セル・F16 KV 1,280 MiBと再帰状態62.81 MiB。CPU配置は最大専用VRAMが7,389→6,017 MiB（1,372 MiB減）、最小空きRAMは3.64→2.25 GiB。60Kでは総時間が80.81秒（22.8%）延び、最初のトークンまでは345.83→395.39秒だった。CPU配置の309メモリサンプルのうち、負荷中のページ入力は32Kで13件・最大0ページ/秒、60Kで25件・最大3ページ/秒。CPU配置は長文でもメモリ基準を満たして完走した。[CPU KVの長文実測](../../runs/period-006-placement-longscreen-20261127-a-iq3m-f16-cpu-kv-r1-speed/summary.json) / [起動ログ](../../runs/period-006-placement-longscreen-20261127-a-iq3m-f16-cpu-kv-r1/logs/llama-server.log) / [メモリ時系列](../../runs/period-006-placement-longscreen-20261127-a-iq3m-f16-cpu-kv-r1/logs/memory.jsonl)
+
+64K境界検証の第1ブロック `20261127-firstverified` を予約した。演算配置の診断終了後に、元の実験とマイクロバッチ補足実験の完了済みデータから優先候補を選び、順に固定長とThinking ONの境界条件を測る。選定根拠と後続構成はブロックのマニフェストに保存する。[境界検証の手順](PLAN.md)
