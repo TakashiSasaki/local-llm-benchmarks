@@ -430,4 +430,10 @@ BFCL固定80問のThinking OFFは **74／80**。正答はsimple_python 19／20�
 
 2026-11-27、同じQ4_K_M対照のBFCL Thinking ONの7問目 `simple_python_57` は1,884.63秒（31分24.63秒）でHTTP 200の応答を返した。入力426、出力64,000、合計64,426トークン。終了理由は `length`。同じ質問・ツール定義・サンプリング条件を用いたThinking OFFは、入力428、出力45、4.84秒で `tool_calls` として終了し正答だった。両条件の出力上限は事前設定どおり64,000、入力キャッシュは0。サーバーのログでもONの64,000出力とコンテキストによる切り詰めなしを照合した。[Thinking OFFの応答](../../runs/period-006-placement-quality-20261127-q4-pinned-q4-f16-cpu32-pinned-r1-bfcl-off/raw/simple_python_57.json)
 
-ONの応答には思考欄と1,352件のツール呼び出しがあった。引数をJSONオブジェクトとして解釈できた先頭1,351件はすべて同じ関数・引数で、最後の1件は引数をJSONとして解釈できなかった。版を固定したBFCL採点器で再採点し、不正解と引数のデコードエラーが保存結果と一致した。試行は次の設問に進んだ。ONの生データは実行中の `period-006-placement-quality-20261127-q4-pinned-q4-f16-cpu32-pinned-r1-bfcl-on` の `raw/simple_python_57.json` に保存済み。SHA-256は `dc6db8397ec6fab98483894d2efc102e39372265ef5814476e5f7f1bdafa940f`。この記録は1問分。80問のON対照スコアは条件全体が完了した時点で算出する。
+ONの応答には思考欄と1,352件のツール呼び出しがあった。引数をJSONオブジェクトとして解釈できた先頭1,351件はすべて同じ関数・引数で、最後の1件は引数をJSONとして解釈できなかった。版を固定したBFCL採点器で再採点し、不正解と引数のデコードエラーが保存結果と一致した。試行は次の設問に進んだ。ONの生データのSHA-256は `dc6db8397ec6fab98483894d2efc102e39372265ef5814476e5f7f1bdafa940f`。[Thinking ONの応答](../../runs/period-006-placement-quality-20261127-q4-pinned-q4-f16-cpu32-pinned-r1-bfcl-on/raw/simple_python_57.json)
+
+### Q4_K_Mの品質対照、BFCL Thinking ON
+
+2026-11-27 16:55:22 JSTに固定80問が完了し、**72／80問正答**だった。simple_python、multiple、parallel、irrelevanceはいずれも18／20。80件すべてで思考欄を確認した。終了理由は `tool_calls` 61件、`stop` 18件、`length` 1件。空回答とサーバーの出力パーサーエラーは0件。出力トークン数は最小123・中央値667・最大64,000。リクエスト時間は中央値22.46秒、合計3,723.25秒。出力上限に達した1件が合計時間の50.62%を占め、ほか79件の合計は1,838.62秒。[結果](../../runs/period-006-placement-quality-20261127-q4-pinned-q4-f16-cpu32-pinned-r1-bfcl-on/summary.json) / [問題別採点](../../runs/period-006-placement-quality-20261127-q4-pinned-q4-f16-cpu32-pinned-r1-bfcl-on/summaries/bfcl-cases.json)
+
+Thinking OFFとONの80件で、リクエストの差は `enable_thinking` のみ。すべての保存応答を再採点し、正誤とツール呼び出しの解釈が一致した。両条件で正答70問、両条件で誤答4問、OFF正答からON誤答4問、OFF誤答からON正答2問。切り替えで変化した設問は `simple_python_57`、`multiple_22`、`multiple_26`、`parallel_70`、`parallel_173`、`irrelevance_188`。ON条件の事前規定の許容差は4問で、候補の下限は68／80。続けてHumanEvalのThinking OFF、ONを測定する。[Thinking OFFの問題別採点](../../runs/period-006-placement-quality-20261127-q4-pinned-q4-f16-cpu32-pinned-r1-bfcl-off/summaries/bfcl-cases.json)
