@@ -88,3 +88,9 @@ Get-Content "$run/summaries/memory.json" -Raw
 | 29層・なし・128 | Thinking ON | 171／22 | 100 | 22.5 | 72 | 2,100 |
 
 各行の共有GPUメモリは観測区間内の全Windowsサンプルで同じ値だった。システム全体の専用VRAMは前表の指標。CPUパッケージ温度と実効クロックは既存の時系列で欠測。20:21 JSTのWindowsセンサー確認では、プロセッサカウンターはOSの `MaxClockSpeed` と同じ4,001 MHzを返し、温度の取得元はファームウェアが報告するACPIサーマルゾーン `\_TZ.THRM` だった。このゾーンとCPUパッケージの対応は確認できていない。[30層・キャッシュありの時系列](../../runs/period-006-placement-capacity-20261127-firstverified-iq3m-q8-cpu30-cache512-share95-ub512-r1/logs/memory.jsonl) / [29層・512の時系列](../../runs/period-006-placement-capacity-20261127-firstverified-iq3m-q8-cpu29-ub512-r1/logs/memory.jsonl) / [29層・128の時系列](../../runs/period-006-placement-capacity-20261127-firstverified-iq3m-q8-cpu29-off-r1/logs/memory.jsonl) / [WindowsのACPI温度定義](https://learn.microsoft.com/en-us/windows-hardware/design/device-experiences/design-guide)
+
+### 65,536セルの割当と出力終了の判定
+
+b12751ではcontext shiftが無効で `slot.prompt.n_tokens() + 1 >= slot.n_ctx` に達すると、サーバーは `truncated=true` を記録して中断する。固定出力数 `n_predict` に到達した場合も終了種別は `limit` になる。今回の固定長試験では `limit` に加えて `truncated=false`、入力キャッシュ0、クライアントとサーバーの入出力トークン数の一致を要求した。[b12751の終了条件](https://github.com/ggml-org/llama.cpp/blob/532d67426bb874f06a8acc6959af81b34206f7f9/tools/server/server-context.cpp#L2171-L2186) / [保存応答の検証コード](../../tools/verify_placement64k.py)
+
+第1境界ブロックはいずれも `/props` が1スロット65,536を報告し、起動ログで65,536のKVセルを確認した。固定長は入力64,512と出力768で合計65,280。入力にはテンプレートを含む。Thinking ONの負荷はチャットAPIの実測使用量を用い、思考と最終回答の観測、3値の完全一致、自然終了 `stop` を照合した。65,536は確保したスロット容量であり、固定長試験で切り詰めなく実証した合計は65,280トークン。[第1境界ブロック](../../runs/period-006-placement-capacity-20261127-firstverified/summary.json)
