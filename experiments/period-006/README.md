@@ -134,3 +134,19 @@ IQ3_M、CPU MoE 30層、mmap、GPU Q8_0/Q8_0 KV、MTP OFF、マイクロバッ�
 - [512 MiB・0%の速度](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu30-cache512-r1-speed/summary.json) / [割当ログ](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu30-cache512-r1/logs/llama-server.log)
 - [512 MiB・50%の速度](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu30-cache512-share50-r1-speed/summary.json) / [割当ログ](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu30-cache512-share50-r1/logs/llama-server.log)
 - [512 MiB・95%の速度](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu30-cache512-share95-r1-speed/summary.json) / [割当ログ](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu30-cache512-share95-r1/logs/llama-server.log)
+
+### 初期比較の終了とQ4_K_M対照の再探索
+
+2026-11-27 12:35:51 JSTに20構成の初期比較が終了した。16件完走、4件保護停止。完走した16構成は全件を32,768／61,440入力の長文試験に送った。CPU MoE 31層・expertキャッシュ1,024 MiB指定のIQ3_Mは、11,088 MiBのホスト側expertに対し1,022.74 MiBをCUDA0に確保し、4,096入力／256出力を32.952秒、128入力／2,048出力を56.575秒で完走。ピーク専用VRAMは7,179 MiB、最小空きRAMは3.55 GiB。CPU層数も変更しているため、他のキャッシュサイズとの差には配置差が含まれる。[初期比較の全件状態](../../runs/period-006-placement-triage-20261127-a/summary.json) / [1,024 MiB指定の速度](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu31-cache1024-r1-speed/summary.json)
+
+Q4_K_Mの3件はmmapで予熱を完走し、4,096入力の処理中に空き物理RAMが2 GiB未満となる状態を監視側が3回連続で検出したため停止した。各短文リクエストの応答イベントは0件。メモリ時系列の最小値はサーバー停止処理を含むサンプルから計算した。
+
+| CPU MoE／本体KV | 最小空きRAM | 最大専用VRAM | 停止時刻（JST） |
+|---|---:|---:|---:|
+| 32層／GPU Q8_0 | 1.096 GiB | 6,759 MiB | 12:33:23 |
+| 32層／GPU F16 | 1.046 GiB | 7,353 MiB | 12:34:37 |
+| 33層／GPU F16 | 1.103 GiB | 6,921 MiB | 12:35:51 |
+
+F16品質対照の確保に向け、同じQ4_K_MファイルとF16 KVで `--load-mode none`・CPU MoE 32／31層を試す。補足試験は現在の長文ブロック完了後に直列実行する。完走した補足構成に長文負荷をかけ、メモリ基準を満たす先頭の対照でHumanEvalとBFCLを開始する。補足試験は `20261127-q4-pinned` をブロック名の末尾に使う。[補足行列](configs/placement-matrix-q4-pinned.json)
+
+初期ブロックの保護停止ログ4件でユーザーディレクトリ名を匿名化した。各ログの匿名化前後のハッシュと非公開原本を保持している。[変更したログの一覧](../../publication/period-006-placement-triage-20261127-a-redactions.json)
