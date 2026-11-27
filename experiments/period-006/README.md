@@ -443,3 +443,18 @@ Thinking OFFとONの80件で、リクエストの差は `enable_thinking` のみ
 2026-11-27 16:58:05 JSTにHumanEvalの固定20問が完了し、標準Windows採点器で **18／20問正答**。`HumanEval/62` と `HumanEval/163` はテスト不合格だった。20件すべてが `stop` で終了し、思考欄の観測、出力上限到達、最終コードの欠落、サーバーの出力パーサーエラーはいずれも0件。出力トークン数は最小53・中央値181.5・最大1,394。リクエスト時間は中央値5.88秒、合計151.91秒。事前に定めた1問の許容差により、この条件の候補下限は17／20。[結果](../../runs/period-006-placement-quality-20261127-q4-pinned-q4-f16-cpu32-pinned-r1-humaneval-off/summary.json) / [問題別採点](../../runs/period-006-placement-quality-20261127-q4-pinned-q4-f16-cpu32-pinned-r1-humaneval-off/summaries/cases.json)
 
 長文試験と同じモデル・実行ファイル・起動引数を照合した。保存応答から最終コードを再抽出し、20件の採点対象と一致することを確認した。基準解20件はすべて標準採点を通過し、採点器と実行ワーカーのハッシュも固定版と一致した。同じコードの旧採点器での比較値は17／20。差が出た `HumanEval/151` は標準採点で合格し、旧採点では `guard_rejected` だった。[採点器の記録](../../runs/period-006-placement-quality-20261127-q4-pinned-q4-f16-cpu32-pinned-r1-humaneval-off/configs/grader-policy.json) / [基準解の結果](../../runs/period-006-placement-quality-20261127-q4-pinned-q4-f16-cpu32-pinned-r1-humaneval-off/configs/canonical-controls.json)
+
+### Q4_K_M品質対照の完了と候補の合格ライン
+
+2026-11-27 17:19:41 JSTにHumanEval Thinking ONが完了し、標準Windows採点器で **19／20問正答**。`HumanEval/163` は両モードでテスト不合格、`HumanEval/62` はONで合格した。他の18問は両モードで合格。20件のリクエスト差は `enable_thinking` のみで、全20件の思考欄を確認し、最終コードの再抽出結果と採点対象が一致した。基準解は20／20、すべて `stop` で終了、出力上限到達、最終コードの欠落、出力パーサーエラーは0件。出力は最小218・中央値2,092.5・最大6,647トークン。リクエスト時間は中央値56.86秒、合計1,285.03秒。旧採点器での比較値は18／20で、`HumanEval/22` で判定が異なった。[結果](../../runs/period-006-placement-quality-20261127-q4-pinned-q4-f16-cpu32-pinned-r1-humaneval-on/summary.json) / [問題別採点](../../runs/period-006-placement-quality-20261127-q4-pinned-q4-f16-cpu32-pinned-r1-humaneval-on/summaries/cases.json) / [基準解の結果](../../runs/period-006-placement-quality-20261127-q4-pinned-q4-f16-cpu32-pinned-r1-humaneval-on/configs/canonical-controls.json)
+
+同じ起動の全200問を収録した。2,574メモリサンプルから最小空き物理RAM 3.52 GiB、最大専用VRAM 7,375 MiBを再集計し、保存集計と一致した。保護停止は0件で、試験終了後のサーバー停止も記録した。32層Q4_K_M・F16 KVの選定、実際の起動条件、4条件の採点を再照合した。[品質対照ブロック](../../runs/period-006-placement-quality-20261127-q4-pinned/summary.json) / [対照の選定根拠](../../runs/period-006-placement-quality-20261127-q4-pinned/configs/quality-reference-selection.json) / [メモリ時系列](../../runs/period-006-placement-quality-20261127-q4-pinned-q4-f16-cpu32-pinned-r1/logs/memory.jsonl) / [終了記録](../../runs/period-006-placement-quality-20261127-q4-pinned-q4-f16-cpu32-pinned-r1/configs/cleanup.json)
+
+| ベンチマーク | Thinking | Q4_K_M対照 | 候補の合格ライン |
+|---|---|---:|---:|
+| BFCL | OFF | 74／80 | 70／80 |
+| BFCL | ON | 72／80 | 68／80 |
+| HumanEval | OFF | 18／20 | 17／20 |
+| HumanEval | ON | 19／20 | 18／20 |
+
+候補は同じ入力・採点器で4条件すべてを満たす必要がある。65,536トークンの境界とメモリの判定も適用する。[採用基準](PLAN.md)
