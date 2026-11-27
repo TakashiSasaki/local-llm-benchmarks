@@ -228,6 +228,29 @@ class PlacementEvidence(unittest.TestCase):
         self.assertEqual([row['admitted'] for row in rows], [True, False, False, False])
         self.assertEqual([call.args[0] for call in verify.call_args_list], list(names[:3]))
 
+    def test_confirmation_reuses_quality_margin_and_keeps_timing_control(self):
+        matrix = {'candidates': {'control': {}, 'fast': {}, 'failed-quality': {}}, 'comparators': {'latency': 'control'}}
+        manifest = {'status': 'complete', 'config': {'stage': 'quality', 'matrix': matrix}}
+        control = [{'candidate': 'q4', 'run': 'q4-run', 'status': 'complete'}]
+        candidate = [{'candidate': name, 'run': name, 'status': 'complete'} for name in ('fast', 'failed-quality')]
+        boundary = {'capacity_block': 'boundary', 'cells': [
+            {'candidate': row['candidate'], 'capacity_run': row['run'] + '-boundary', 'admitted': True} for row in candidate]}
+
+        def score(group, recipe=None):
+            name = group[0]['candidate']
+            self.assertEqual(recipe, None if name == 'q4' else (name + '-boundary',))
+            return {('humaneval', 'on'): {'passed': {'q4': 18, 'fast': 17, 'failed-quality': 16}[name], 'requests': {'x': 'same'}}}
+
+        with mock.patch.object(runner, 'validate_run', return_value=manifest), \
+             mock.patch.object(runner, 'load', side_effect=[{'cells': control}, boundary, {'cells': candidate}]), \
+             mock.patch.object(ranking, 'profile', side_effect=lambda run: (run,)), \
+             mock.patch.object(ranking, 'quality', side_effect=score):
+            admission = runner.admit_confirmation('candidate-quality', 'control-quality', matrix)
+        self.assertEqual(admission['candidates'], ['control', 'fast'])
+        self.assertTrue(admission['timing_only_reference'])
+        self.assertEqual(admission['cells'][0]['quality']['humaneval/on']['delta_from_reference'], -1)
+        self.assertIn('outside quality margin', admission['cells'][1]['reason'])
+
     def test_screening_normalizes_each_trial_to_its_own_matched_reference(self):
         def report(block, candidate, reference_time, candidate_time):
             rows = {}

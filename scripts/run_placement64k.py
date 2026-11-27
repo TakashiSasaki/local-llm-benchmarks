@@ -120,16 +120,59 @@ def admit_quality_candidates(block, matrix):
     return {'capacity_block': block, 'cells': admission}
 
 
-def run(block, stage, names, repeats, triage_block=None, quality_reference_from=None, matrix_path=MATRIX, quality_from_capacity=None):
+def admit_confirmation(block, control_block, matrix):
+    sys.path.insert(0, str(ROOT / 'tools'))
+    from rank_placement64k import compare_quality, profile, quality
+
+    path = resolve_run(block)
+    manifest = validate_run(path)
+    assert manifest['status'] == 'complete' and manifest['config']['stage'] == 'quality', block
+    assert manifest['config']['matrix'] == matrix, 'Confirmation must use the quality-tested matrix'
+    control_path = resolve_run(control_block)
+    control_manifest = validate_run(control_path)
+    assert control_manifest['status'] == 'complete' and control_manifest['config']['stage'] == 'quality', control_block
+    control_cells = load(control_path / 'summary.json')['cells']
+    control = quality(control_cells)
+    boundary = load(path / 'configs/quality-candidate-admission.json')
+    capacities = {row['candidate']: row['capacity_run'] for row in boundary['cells'] if row['admitted']}
+    cells = load(path / 'summary.json')['cells']
+    assert list(capacities) == [cell['candidate'] for cell in cells], 'Quality order differs from capacity admission'
+
+    rows = []
+    for cell in cells:
+        name = cell['candidate']
+        capacity_run = capacities[name]
+        row = {'candidate': name, 'capacity_run': capacity_run, 'quality_run': cell['run'], 'admitted': False}
+        try:
+            scores = quality([cell], profile(capacity_run))
+            row.update(quality=compare_quality(scores, control), admitted=True)
+        except (AssertionError, KeyError, OSError, ValueError) as error:
+            row['reason'] = str(error) or type(error).__name__
+        rows.append(row)
+    qualified = [row['candidate'] for row in rows if row['admitted']]
+    reference = matrix['comparators']['latency']
+    if qualified and reference not in matrix['candidates']:
+        reference = qualified[0]
+    names = list(dict.fromkeys([reference, *qualified])) if qualified else []
+    return {'quality_block': block, 'control_block': control_block, 'quality_reference': control_cells[0]['candidate'],
+            'capacity_block': boundary['capacity_block'], 'latency_reference': reference,
+            'timing_only_reference': bool(qualified) and reference not in qualified, 'cells': rows, 'candidates': names}
+
+
+def run(block, stage, names, repeats, triage_block=None, quality_reference_from=None, matrix_path=MATRIX,
+        quality_from_capacity=None, confirmation_from_quality=None):
     matrix = load(ROOT / matrix_path)
     if triage_block and (stage != 'longscreen' or names is not None or repeats != 1):
         raise ValueError('A triage-derived longscreen uses its own candidate list and one pass')
     if quality_reference_from or quality_from_capacity:
         if stage != 'quality' or names is not None or repeats != 1 or (quality_reference_from and quality_from_capacity):
             raise ValueError('Automatic quality selection requires one quality pass and one source block')
+    if confirmation_from_quality and (stage != 'confirmation' or names is not None):
+        raise ValueError('Quality-derived confirmation uses its own candidate list')
     admission = admit_longscreen(triage_block, matrix) if triage_block else None
     reference = admit_quality_reference(quality_reference_from, matrix) if quality_reference_from else None
     qualification = admit_quality_candidates(quality_from_capacity, matrix) if quality_from_capacity else None
+    confirmation = admit_confirmation(*confirmation_from_quality, matrix) if confirmation_from_quality else None
     if admission is not None:
         names = [row['candidate'] for row in admission if row['admitted']]
     elif reference is not None:
@@ -142,6 +185,11 @@ def run(block, stage, names, repeats, triage_block=None, quality_reference_from=
         names = [row['candidate'] for row in qualification['cells'] if row['admitted']]
         if not names:
             raise ValueError('No candidate passed fixed retrieval, native thinking, and the boundary resource checks')
+    elif confirmation is not None:
+        print(json.dumps({'event': 'confirmation_candidate_admission', **confirmation}), flush=True)
+        names = confirmation['candidates']
+        if not names:
+            raise ValueError('No candidate satisfied the F16-referenced quality margins')
     elif names is None:
         names = list(matrix['candidates'])
     if not names or len(set(names)) != len(names) or any(name not in matrix['candidates'] for name in names):
@@ -166,6 +214,8 @@ def run(block, stage, names, repeats, triage_block=None, quality_reference_from=
         save(path / 'configs/quality-reference-selection.json', reference)
     if qualification is not None:
         save(path / 'configs/quality-candidate-admission.json', qualification)
+    if confirmation is not None:
+        save(path / 'configs/confirmation-admission.json', confirmation)
     snapshot_sources(path)
     manifest = load(path / 'manifest.json')
     manifest.update(status='running', started_at=now())
@@ -217,5 +267,8 @@ if __name__ == '__main__':
     quality_source = parser.add_mutually_exclusive_group()
     quality_source.add_argument('--quality-reference-from', help='Select the planned F16 reference using this completed longscreen block')
     quality_source.add_argument('--quality-from-capacity', help='Run the quality tests for verified passes in this completed capacity block')
+    parser.add_argument('--confirmation-from-quality', nargs=2, metavar=('CANDIDATES', 'F16_CONTROL'),
+                        help='Run matched confirmation rounds after auditing two completed quality blocks')
     args = parser.parse_args()
-    run(args.block, args.stage, args.candidate, args.repeats, args.triage_block, args.quality_reference_from, args.matrix, args.quality_from_capacity)
+    run(args.block, args.stage, args.candidate, args.repeats, args.triage_block, args.quality_reference_from, args.matrix,
+        args.quality_from_capacity, args.confirmation_from_quality)

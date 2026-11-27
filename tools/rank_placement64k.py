@@ -174,6 +174,17 @@ def quality(group, recipe=None):
     return scores
 
 
+def compare_quality(scores, control):
+    result = {}
+    for (suite, mode), score in scores.items():
+        assert score['requests'] == control[suite, mode]['requests'], f'{suite}/{mode} quality requests differ'
+        delta = score['passed'] - control[suite, mode]['passed']
+        assert delta >= -QUALITY_GATES[suite][1], f'{suite}/{mode} outside quality margin'
+        result[f'{suite}/{mode}'] = {key: value for key, value in score.items() if key != 'requests'}
+        result[f'{suite}/{mode}']['delta_from_reference'] = delta
+    return result
+
+
 def aggregate(rows):
     measures = {}
     for case in WORKLOADS:
@@ -210,13 +221,7 @@ def rank(confirms, limits, qualities, reference, quality_reference):
                     successful.append(cell['run'])
             assert successful, 'No passing boundary retrieval, native thinking and memory check for this profile'
             scores = quality(qualities.get(candidate, []), recipe)
-            quality_result = {}
-            for (suite, mode), score in scores.items():
-                assert score['requests'] == control[suite, mode]['requests'], f'{suite}/{mode} quality requests differ'
-                delta = score['passed'] - control[suite, mode]['passed']
-                assert delta >= -QUALITY_GATES[suite][1], f'{suite}/{mode} outside quality margin'
-                quality_result[f'{suite}/{mode}'] = {key: value for key, value in score.items() if key != 'requests'}
-                quality_result[f'{suite}/{mode}']['delta_from_reference'] = delta
+            quality_result = compare_quality(scores, control)
             measures = aggregate(rows)
             index = math.prod(measures[case]['seconds'] / baseline[case]['seconds'] for case in WORKLOADS) ** (1 / len(WORKLOADS))
             ranking.append({'candidate': candidate, 'relative_latency': index, 'medians': measures,
