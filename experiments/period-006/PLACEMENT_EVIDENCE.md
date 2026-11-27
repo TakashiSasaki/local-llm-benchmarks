@@ -94,3 +94,13 @@ Get-Content "$run/summaries/memory.json" -Raw
 b12751ではcontext shiftが無効で `slot.prompt.n_tokens() + 1 >= slot.n_ctx` に達すると、サーバーは `truncated=true` を記録して中断する。固定出力数 `n_predict` に到達した場合も終了種別は `limit` になる。今回の固定長試験では `limit` に加えて `truncated=false`、入力キャッシュ0、クライアントとサーバーの入出力トークン数の一致を要求した。[b12751の終了条件](https://github.com/ggml-org/llama.cpp/blob/532d67426bb874f06a8acc6959af81b34206f7f9/tools/server/server-context.cpp#L2171-L2186) / [保存応答の検証コード](../../tools/verify_placement64k.py)
 
 第1境界ブロックはいずれも `/props` が1スロット65,536を報告し、起動ログで65,536のKVセルを確認した。固定長は入力64,512と出力768で合計65,280。入力にはテンプレートを含む。Thinking ONの負荷はチャットAPIの実測使用量を用い、思考と最終回答の観測、3値の完全一致、自然終了 `stop` を照合した。65,536は確保したスロット容量であり、固定長試験で切り詰めなく実証した合計は65,280トークン。[第1境界ブロック](../../runs/period-006-placement-capacity-20261127-firstverified/summary.json)
+
+### マイクロバッチ512の上位2構成で確認した実行先
+
+2026-11-28、64K境界を通過した2構成を、マイクロバッチ512のまま診断した。境界試験の起動条件からログレベルを4→5にし、`GGML_SCHED_DEBUG=2` を指定した。4,096入力／16出力と128入力／128出力のリクエストハッシュと実入出力数は両構成で一致した。最大専用VRAMと最小空きRAMは、29層・キャッシュなしで6,849 MiBと4.64 GiB、30層・キャッシュ512 MiBで7,057 MiBと4.67 GiB。[診断ブロック](../../runs/period-006-placement-dispatch-20261127-ub512-dispatch/summary.json)
+
+CPUでは入力埋め込みの `GET_ROWS` と、ホストに置いたexpertの `MUL_MAT_ID`・`SWIGLU` を確認した。CPUのexpert演算は29層構成でブロック0〜28、30層構成で0〜29。CUDA0では両構成ともブロック0〜39のexpert演算が現れ、`FLASH_ATTN`、`GATED_DELT`、`SSM_CONV`、選択expertの `ARGSORT` はCUDA0に割り当てられた。ログ上の `MUL_MAT_ID` 割当は29層でCPU 957件・CUDA0 1,803件、30層でCPU 990件・CUDA0 2,760件。これらは起動時のグラフ予約も含むノード割当の件数。[29層のスケジューラログ](../../runs/period-006-placement-dispatch-20261127-ub512-dispatch-iq3m-q8-cpu29-ub512-r1/logs/llama-server.log) / [30層のスケジューラログ](../../runs/period-006-placement-dispatch-20261127-ub512-dispatch-iq3m-q8-cpu30-cache512-share95-ub512-r1/logs/llama-server.log)
+
+実リクエスト中のブロック0の `ffn_moe_up-0` は、両条件とも4,096入力の区間で `CUDA0#blk.0.ffn_up_e` に8件割り当てられ、128入力の区間では1件だった。両区間でCPU上の元の重み `blk.0.ffn_up_exps.we` にも割当があり、キャッシュありではCUDA0上のコピー `moe_cache.blk.0.ffn_` が使われた。大きいバッチでホストからGPUへ運ぶ経路と、生成時にCPUの元重みやGPUのexpertキャッシュを使う経路が同じ起動内に現れる。
+
+キャッシュありの正常終了時には、小バッチのヒット14,975、ミス36,565、CPUで処理したミス34,373（94.01%）を収録した。直接経路でのGPUアップロードは3,078.80 MiB、大きいバッチのGPU内コピーは8,376件・3,904.83 MiB。ルーティングトレースは30ブロックから6,300回の参照と53,040件のexpert IDを記録し、ブロックごとの異なるexpert数は129〜233だった。最多の例はブロック0のID 62（30件）、ブロック14のID 39（91件）、ブロック29のID 139（93件）。各数値は予熱を含む起動内の観測で、この入力に対応する。[ルーティングの生トレース](../../runs/period-006-placement-dispatch-20261127-ub512-dispatch-iq3m-q8-cpu30-cache512-share95-ub512-r1/logs/moe-routing.trace) / [キャッシュありの終了記録](../../runs/period-006-placement-dispatch-20261127-ub512-dispatch-iq3m-q8-cpu30-cache512-share95-ub512-r1/configs/cleanup.json)
