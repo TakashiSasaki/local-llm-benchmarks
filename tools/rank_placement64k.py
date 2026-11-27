@@ -10,6 +10,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / 'src'))
 from local_llm_benchmarks.study import ROOT, load, resolve_run, validate_run
+from local_llm_benchmarks.output_errors import is_output_parser_error
 from verify_placement64k import verify
 
 WORKLOADS = ('short', 'medium', 'long', 'long_generation')
@@ -88,6 +89,7 @@ def quality(group, recipe=None):
         entries = load(child / 'summaries' / score_file)
         requests = {}
         unanswered = 0
+        parser_errors = 0
         for entry in entries:
             case = entry[id_key]
             raw = load(child / 'raw' / (case.replace('/', '_') + '.json'))
@@ -95,6 +97,8 @@ def quality(group, recipe=None):
             assert case not in requests and request.pop('model') == config['profile_id']
             assert request['chat_template_kwargs']['enable_thinking'] == (mode == 'on')
             if raw.get('http_status') == 500:
+                assert is_output_parser_error(raw) and entry['passed'] is False and entry['finish_reason'] is None
+                parser_errors += 1
                 unanswered += 1
             else:
                 choice = raw['response']['choices'][0]
@@ -110,6 +114,7 @@ def quality(group, recipe=None):
         assert reasoning == score['reasoning_observed_cases'] and bool(reasoning) == (mode == 'on')
         scores[suite, mode] = {'passed': score['passed'], 'attempted': score['attempted'],
                                'output_cap_hits': score['output_cap_hits'], 'empty_final_or_failed_transport': unanswered,
+                               'recognized_output_parser_errors': parser_errors,
                                'reasoning_observed_cases': reasoning, 'requests': requests, 'run': name}
     assert len(scores) == 4
     return scores

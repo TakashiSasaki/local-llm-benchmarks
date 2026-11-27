@@ -73,13 +73,46 @@ def admit_longscreen(block, matrix):
     return admission
 
 
-def run(block, stage, names, repeats, triage_block=None):
-    matrix = load(MATRIX)
+def admit_quality_reference(block, matrix):
+    """Choose the first planned F16 control that finished the long workload within the memory gate."""
+    sys.path.insert(0, str(ROOT / 'tools'))
+    from verify_placement64k import verify
+
+    path = resolve_run(block)
+    manifest = validate_run(path)
+    assert manifest['status'] == 'complete' and manifest['config']['stage'] == 'longscreen', block
+    assert manifest['config']['matrix'] == matrix, 'Quality reference must use the measured matrix'
+    cells = {cell['candidate']: cell for cell in load(path / 'summary.json')['cells']}
+    choices = []
+    for name in matrix['comparators']['quality']:
+        cell = cells.get(name)
+        row = {'candidate': name, 'longscreen_run': cell['run'] if cell else None,
+               'status': cell['status'] if cell else 'not-admitted-to-longscreen', 'sampled_memory_pass': False}
+        if cell and cell['status'] == 'complete':
+            evidence = verify(cell['run'])
+            assert evidence['stage'] == 'longscreen'
+            row.update(sampled_memory_pass=evidence['sampled_memory_pass'], min_ram_bytes=evidence['min_ram_bytes'],
+                       peak_gpu_mib=evidence['peak_gpu_mib'])
+        choices.append(row)
+    selected = next((row['candidate'] for row in choices if row['sampled_memory_pass']), None)
+    return {'longscreen_block': block, 'selected': selected, 'candidates': choices}
+
+
+def run(block, stage, names, repeats, triage_block=None, quality_reference_from=None, matrix_path=MATRIX):
+    matrix = load(ROOT / matrix_path)
     if triage_block and (stage != 'longscreen' or names is not None or repeats != 1):
         raise ValueError('A triage-derived longscreen uses its own candidate list and one pass')
+    if quality_reference_from and (stage != 'quality' or names is not None or repeats != 1):
+        raise ValueError('Automatic quality reference selection requires a single quality pass and no explicit candidates')
     admission = admit_longscreen(triage_block, matrix) if triage_block else None
+    reference = admit_quality_reference(quality_reference_from, matrix) if quality_reference_from else None
     if admission is not None:
         names = [row['candidate'] for row in admission if row['admitted']]
+    elif reference is not None:
+        print(json.dumps({'event': 'quality_reference_selection', **reference}), flush=True)
+        if reference['selected'] is None:
+            raise ValueError('Neither planned F16 quality reference passed the longscreen memory gate')
+        names = [reference['selected']]
     elif names is None:
         names = list(matrix['candidates'])
     if not names or len(set(names)) != len(names) or any(name not in matrix['candidates'] for name in names):
@@ -100,6 +133,8 @@ def run(block, stage, names, repeats, triage_block=None):
         save(path / 'configs/admission.json', {'triage_run': triage_block, 'cells': admission})
     if quality_preflight:
         save(path / 'configs/quality-preflight.json', quality_preflight)
+    if reference is not None:
+        save(path / 'configs/quality-reference-selection.json', reference)
     snapshot_sources(path)
     manifest = load(path / 'manifest.json')
     manifest.update(status='running', started_at=now())
@@ -109,6 +144,8 @@ def run(block, stage, names, repeats, triage_block=None):
     try:
         for cell in order:
             profile, metadata, mtp, mode, cpu = recipe(matrix, cell['candidate'])
+            if stage == 'quality':
+                profile['benchmark_extra_args'] = [*profile.get('benchmark_extra_args', []), '--continue-on-output-parser-error']
             config = path / 'configs' / (cell['candidate'] + '.json')
             save(config, profile)
             argv = [sys.executable, '-B', '-X', 'utf8', str(ROOT / 'scripts/run_mtp_study.py'), '--period', 'period-006',
@@ -144,6 +181,8 @@ if __name__ == '__main__':
     parser.add_argument('--stage', choices=['triage', 'longscreen', 'capacity', 'screen', 'confirmation', 'quality'], required=True)
     parser.add_argument('--candidate', action='append')
     parser.add_argument('--repeats', type=int, default=1)
+    parser.add_argument('--matrix', type=pathlib.Path, default=MATRIX, help='Placement matrix JSON relative to the repository or absolute')
     parser.add_argument('--triage-block', help='Extend every verified completion of this finished triage block to the longscreen')
+    parser.add_argument('--quality-reference-from', help='Select the planned F16 reference using this completed longscreen block')
     args = parser.parse_args()
-    run(args.block, args.stage, args.candidate, args.repeats, args.triage_block)
+    run(args.block, args.stage, args.candidate, args.repeats, args.triage_block, args.quality_reference_from, args.matrix)

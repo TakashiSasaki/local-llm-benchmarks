@@ -123,3 +123,16 @@ class PlacementEvidence(unittest.TestCase):
             recipe.side_effect = lambda run, _root: run
             with self.assertRaisesRegex(AssertionError, 'Placement changed'):
                 screening.comparison('triage', 'longscreen')
+
+    def test_quality_reference_falls_back_when_first_control_failed_memory(self):
+        matrix = {'comparators': {'quality': ['cpu32', 'cpu33']}}
+        manifest = {'status': 'complete', 'config': {'stage': 'longscreen', 'matrix': matrix}}
+        rows = {'cells': [{'candidate': name, 'run': name, 'status': 'complete'} for name in ('cpu32', 'cpu33')]}
+        evidence = [{'stage': 'longscreen', 'sampled_memory_pass': passed, 'min_ram_bytes': ram, 'peak_gpu_mib': 7100}
+                    for passed, ram in ((False, 2**30), (True, 3 * 2**30))]
+        with mock.patch.object(runner, 'validate_run', return_value=manifest), \
+             mock.patch.object(runner, 'load', return_value=rows), \
+             mock.patch.object(verifier, 'verify', side_effect=evidence):
+            admission = runner.admit_quality_reference('period-006-test-longscreen', matrix)
+        self.assertEqual(admission['selected'], 'cpu33')
+        self.assertEqual([row['sampled_memory_pass'] for row in admission['candidates']], [False, True])
