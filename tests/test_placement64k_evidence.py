@@ -10,7 +10,8 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import rank_placement64k as ranking
 import run_placement64k as runner
 import verify_placement64k as verifier
-from verify_placement64k import FIXTURE, load, sha, verify_workload
+from local_llm_benchmarks.placement64k import CONFIRMATION_FIXTURE, FIXTURE
+from verify_placement64k import load, sha, verify_workload
 
 
 class PlacementEvidence(unittest.TestCase):
@@ -24,6 +25,23 @@ class PlacementEvidence(unittest.TestCase):
             verify_workload(dict(dataset, sha256='other'), rows)
         with self.assertRaisesRegex(AssertionError, 'Workload IDs'):
             verify_workload(dataset, rows[:2] + [dict(rows[-1], output=1024)])
+
+    def test_confirmation_requires_independent_fixture_and_seeded_order(self):
+        fixture = load(CONFIRMATION_FIXTURE)
+        exploration = load(FIXTURE)
+        self.assertEqual(fixture['timing'], exploration['timing'])
+        self.assertNotEqual(fixture['timing_request'], exploration['timing_request'])
+        self.assertNotIn(exploration['record'], fixture['records'])
+        dataset = {'stage': 'confirmation', 'fixture': fixture, 'sha256': sha(CONFIRMATION_FIXTURE), 'repeat': 0}
+        counts = {key: (prompt, output) for key, prompt, output in fixture['timing']}
+        counts['warmup'] = (128, 64)
+        order = ('warmup', 'medium', 'short', 'long', 'long_generation')
+        rows = [{'id': key, 'input': counts[key][0], 'output': counts[key][1]} for key in order]
+        verify_workload(dataset, rows)
+        with self.assertRaisesRegex(AssertionError, 'Fixture provenance'):
+            verify_workload(dict(dataset, fixture=exploration, sha256=sha(FIXTURE)), rows)
+        with self.assertRaisesRegex(AssertionError, 'Workload IDs'):
+            verify_workload(dataset, rows[:-2] + rows[-2:][::-1])
 
     def test_different_quality_requests_cannot_qualify_faster_candidate(self):
         def confirmation(cells):

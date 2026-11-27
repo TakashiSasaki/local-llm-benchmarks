@@ -1,14 +1,13 @@
 """Stream fixed-length load cases and preserve the exact evaluated token IDs."""
 import hashlib
 import json
-import random
 import re
 import time
 import urllib.request
 
-from local_llm_benchmarks.study import ROOT, load, save
+from local_llm_benchmarks.placement64k import fixture_path, workload_cases
+from local_llm_benchmarks.study import load, save
 
-FIXTURE = ROOT / 'datasets/placement64k/v1/fixture.json'
 MARKER = 'PLACEMENT_NOTEBOOK_INSERT'
 
 
@@ -18,7 +17,8 @@ def token_prompt(tokenize, rendered, fixture, size, near):
     budget = size - len(beginning) - len(ending)
     assert budget > 0
     marks = [tokenize(f'\nAUDIT {key}: {value}\n') for key, value in fixture['expected'].items()] if near else []
-    records = tokenize(''.join(fixture['record'].format(index=i) for i in range(budget // 32 + 2)))
+    templates = fixture.get('records') or [fixture['record']]
+    records = tokenize(''.join(templates[i % len(templates)].format(index=i) for i in range(budget // 32 + 2)))
     assert len(records) >= budget
     if near:
         fill = budget - sum(map(len, marks))
@@ -29,8 +29,9 @@ def token_prompt(tokenize, rendered, fixture, size, near):
 
 
 def collect(path, endpoint, model, stage, repeat):
-    fixture = load(FIXTURE)
-    save(path / 'configs/workload.json', {'fixture': fixture, 'sha256': hashlib.sha256(FIXTURE.read_bytes()).hexdigest(), 'stage': stage, 'repeat': repeat})
+    fixture_file = fixture_path(stage)
+    fixture = load(fixture_file)
+    save(path / 'configs/workload.json', {'fixture': fixture, 'sha256': hashlib.sha256(fixture_file.read_bytes()).hexdigest(), 'stage': stage, 'repeat': repeat})
 
     def request(route, payload=None):
         data = None if payload is None else json.dumps(payload).encode()
@@ -47,26 +48,13 @@ def collect(path, endpoint, model, stage, repeat):
     def tokenize(content):
         return api('/tokenize', {'content': content, 'add_special': False, 'parse_special': True})['tokens']
 
-    timing = fixture['timing']
-    cases = {
-        'screen': [fixture['near_limit'], *timing],
-        'triage': [timing[0], timing[-1]],
-        'longscreen': timing[1:3],
-        'capacity': [fixture['near_limit']],
-        'confirmation': list(timing),
-    }[stage]
-    if stage == 'confirmation':
-        random.Random(65536 + repeat).shuffle(cases)
+    cases = workload_cases(fixture, stage, repeat)
     rows = []
     for name, size, count in [['warmup', 128, 64], *cases]:
         near = name == 'near_limit'
         instruction = fixture['near_limit_request' if near else 'timing_request']
         rendered = api('/apply-template', {'messages': [{'role': 'user', 'content': f'{MARKER}\n\n{instruction}'}], 'chat_template_kwargs': {'enable_thinking': False}})['prompt']
-        # The disjoint confirmation records use another range of synthetic entry IDs.
-        source = dict(fixture)
-        if stage == 'confirmation':
-            source['record'] = source['record'].replace('{index:05d}', 'confirm-{index:05d}')
-        prompt = token_prompt(tokenize, rendered, source, size, near)
+        prompt = token_prompt(tokenize, rendered, fixture, size, near)
         payload = {'prompt': prompt, 'stream': True, 'return_tokens': True, 'n_predict': count,
                    'temperature': 0, 'top_k': 0, 'top_p': 1, 'min_p': 0, 'repeat_penalty': 1,
                    'seed': 42, 'ignore_eos': True, 'cache_prompt': False}

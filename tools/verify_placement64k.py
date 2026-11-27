@@ -3,32 +3,23 @@ import argparse
 import hashlib
 import json
 import pathlib
-import random
 import re
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / 'src'))
 from local_llm_benchmarks.study import ROOT, load, resolve_run, sha, validate_run
+from local_llm_benchmarks.placement64k import fixture_path, workload_cases
 
-FIXTURE = ROOT / 'datasets/placement64k/v1/fixture.json'
 SAMPLER = {'temperature': 0, 'top_k': 0, 'top_p': 1, 'min_p': 0, 'repeat_penalty': 1,
            'seed': 42, 'ignore_eos': True, 'stream': True}
 
 
 def verify_workload(dataset, rows):
-    fixture = load(FIXTURE)
-    assert dataset['sha256'] == sha(FIXTURE) and dataset['fixture'] == fixture, 'Fixture provenance differs'
-    timing = fixture['timing']
     stage = dataset['stage']
-    expected = {
-        'screen': [fixture['near_limit'], *timing],
-        'triage': [timing[0], timing[-1]],
-        'longscreen': timing[1:3],
-        'capacity': [fixture['near_limit']],
-        'confirmation': list(timing),
-    }[stage]
-    if stage == 'confirmation':
-        random.Random(65536 + dataset['repeat']).shuffle(expected)
+    path = fixture_path(stage)
+    fixture = load(path)
+    assert dataset['sha256'] == sha(path) and dataset['fixture'] == fixture, 'Fixture provenance differs'
+    expected = workload_cases(fixture, stage, dataset['repeat'])
     assert [[row['id'], row['input'], row['output']] for row in rows] == [['warmup', 128, 64], *expected], 'Workload IDs, order or token lengths differ'
 
 
@@ -62,6 +53,8 @@ def verify(run_id, root=ROOT):
         final = raw['events'][-1]
         request = raw['request']
         assert raw['id'] == row['id'] and raw['repeat'] == dataset['repeat']
+        if dataset['stage'] == 'confirmation':
+            assert dataset['fixture']['timing_request'] in raw['rendered_with_marker'], 'Confirmation instruction differs'
         assert final['model'] == props['model_alias']
         assert all(request[key] == final['generation_settings'][key] == value for key, value in SAMPLER.items())
         assert request['cache_prompt'] is False and request['return_tokens'] is True
