@@ -46,3 +46,19 @@ IQ3_M・Q8_0 K/V・CPU MoE 29層・mmap・expertキャッシュ0で、同一の�
 
 - [MTP OFFの本体run](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu29-off-r1/manifest.json) / [速度と生データ](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu29-off-r1-speed/summary.json)
 - [MTP ONの本体run](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu29-on-r1/manifest.json) / [速度と生データ](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu29-on-r1-speed/summary.json)
+
+### CPU MoE 28層・30層の初期比較
+
+同じIQ3_M、Q8_0 K/V、mmap、expertキャッシュ0で、CPU配置を1層ずつ変えた。各構成1回。完走した2件は、29層の試行と短文・長い生成のリクエストハッシュが一致し、サーバーの実測入出力数と固定上限での終了を照合した。
+
+| CPU MoE | MTP | 4,096入力／256出力 | 128入力／2,048出力 | 最小空きRAM | 最大専用VRAM | 結果 |
+|---:|---|---:|---:|---:|---:|---|
+| 28層 | OFF | 28.684 s | 55.118 s | 3.56 GiB | 7,187 MiB | 完走 |
+| 28層 | ON | 保護停止 | 未実行 | 3.37 GiB | 7,941 MiB | VRAM上限7,932 MiBを3サンプル連続で超過 |
+| 30層 | ON | 29.506 s | 63.150 s | 2.58 GiB | 7,515 MiB | 完走 |
+
+28層・MTP ONの保護停止は2026-11-27 12:04:00 JST。予熱は64トークンを完走し、4,096トークンの入力処理中にサーバーを停止した。短文リクエストはOFFと同一で、停止時点の記録は応答イベント0件。VRAMの3連続超過はすべて7,941 MiBで、RAMの最小値は停止直後のサンプルを含む。ここでの最大VRAMはシステム合計のサンプル値。測定された応答時間は配置を絞る途中の値で、長文・反復・品質判定が残る。
+
+- [28層 MTP OFFの測定結果](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu28-off-r1-speed/summary.json)
+- [28層 MTP ONの保護停止記録](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu28-on-r1/configs/cleanup.json) / [VRAM・RAM時系列](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu28-on-r1/logs/memory.jsonl) / [停止した短文リクエスト](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu28-on-r1-speed/raw/short.json)
+- [30層 MTP ONの測定結果](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu30-on-r1-speed/summary.json)
