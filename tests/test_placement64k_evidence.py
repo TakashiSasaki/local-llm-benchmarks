@@ -217,7 +217,10 @@ class PlacementEvidence(unittest.TestCase):
                               'sampled_memory_pass': True, 'min_ram_bytes': 4 * 2**30, 'peak_gpu_mib': 7000,
                               'relative_latency': seconds / reference_time,
                               'cases': {case: {'seconds': seconds, 'request_sha256': case} for case in ranking.WORKLOADS}}
-            return {'latency_reference': 'control', 'longscreen_block': block, 'measured': rows, 'incomplete': {}}
+            matrix = {'base_profile': 'base.json', 'model_manifests': {'iq3m': 'model.json'},
+                      'candidates': {'control': {}, candidate: {'args': {'-ub': '256'}}}}
+            return {'latency_reference': 'control', 'triage_block': 'triage-' + block,
+                    'longscreen_block': block, 'matrix': matrix, 'measured': rows, 'incomplete': {}}
 
         first = report('first', 'better-relative', 100, 80)
         second = report('second', 'lower-raw-time', 50, 45)
@@ -225,6 +228,10 @@ class PlacementEvidence(unittest.TestCase):
             result = screening.combine([first, second])
             self.assertEqual(result['composite_order'], ['better-relative', 'lower-raw-time', 'control'])
             self.assertEqual(result['workload_leaders']['long'], 'better-relative')
+            admission = screening.capacity_matrix([first, second], result)
+            self.assertEqual(list(admission['candidates']), result['composite_order'])
+            self.assertEqual(admission['screening_admission']['first_candidates'], ['better-relative', 'control'])
+            self.assertEqual(admission['candidates']['lower-raw-time']['args']['-ub'], '256')
             second['measured']['control']['cases']['long']['request_sha256'] = 'different request'
             with self.assertRaisesRegex(AssertionError, 'Reference request changed'):
                 screening.combine([first, second])

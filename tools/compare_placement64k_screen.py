@@ -6,7 +6,7 @@ import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / 'src'))
-from local_llm_benchmarks.study import ROOT, load, resolve_run, validate_run
+from local_llm_benchmarks.study import ROOT, load, resolve_run, save, validate_run
 from rank_placement64k import WORKLOADS, profile
 from verify_placement64k import verify
 
@@ -75,7 +75,7 @@ def comparison(triage_id, longscreen_id, root=ROOT):
     feasible = [name for name, result in rows.items() if result['sampled_memory_pass']]
     leaders = {case: min(feasible, key=lambda name: rows[name]['cases'][case]['seconds']) for case in WORKLOADS} if feasible else {}
     composite_order = sorted(feasible, key=lambda name: rows[name]['relative_latency']) if reference in rows else []
-    return {'triage_block': triage_id, 'longscreen_block': longscreen_id, 'latency_reference': reference,
+    return {'triage_block': triage_id, 'longscreen_block': longscreen_id, 'latency_reference': reference, 'matrix': matrix,
             'workload_leaders': leaders, 'composite_order': composite_order, 'measured': rows, 'incomplete': incomplete,
             'scope': 'Exploratory single-pass latency and observed memory. Final capacity, quality and repeated timing are separate.'}
 
@@ -117,15 +117,56 @@ def combine(reports, root=ROOT):
             'scope': 'Single-pass screening comparison using latency ratios to each matrix’s matched reference.'}
 
 
+def capacity_matrix(reports, combined):
+    """Keep the eligible order and prioritize each workload winner for the first boundary block."""
+    order = combined['composite_order']
+    if not order:
+        raise ValueError('No completed screening candidate meets the sampled memory gates')
+    reference = combined['latency_reference']
+    leaders = combined['workload_leaders']
+    priority = list(dict.fromkeys([order[0], *(leaders[case] for case in WORKLOADS)]))
+    if reference in order and reference not in priority:
+        priority.append(reference)
+
+    base_paths = {report['matrix']['base_profile'] for report in reports}
+    assert len(base_paths) == 1, 'Capacity matrix requires a common base-profile file'
+    models, recipes = {}, {}
+    for report in reports:
+        matrix = report['matrix']
+        for name, model_path in matrix['model_manifests'].items():
+            assert models.setdefault(name, model_path) == model_path, name
+        for name, entry in matrix['candidates'].items():
+            assert recipes.setdefault(name, entry) == entry, name
+    recorded = combined['measured']
+    keys = ('triage_run', 'longscreen_run', 'relative_latency', 'relative_latency_by_workload', 'min_ram_bytes', 'peak_gpu_mib')
+    return {'base_profile': base_paths.pop(), 'model_manifests': models,
+            'comparators': {'latency': reference, 'quality': []},
+            'candidates': {name: recipes[name] for name in order},
+            'screening_admission': {
+                'phase': 'First boundary block; the other memory-eligible recipes remain available',
+                'first_candidates': priority, 'eligible_in_composite_order': order, 'workload_leaders': leaders,
+                'screen_blocks': [{'triage': report['triage_block'], 'longscreen': report['longscreen_block']} for report in reports],
+                'baselines': combined['baselines'],
+                'evidence': {name: {key: recorded[name][key] for key in keys} for name in order},
+            }}
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--triage-block', action='append', required=True)
     parser.add_argument('--longscreen-block', action='append', required=True)
     parser.add_argument('--root', type=pathlib.Path, default=ROOT)
+    parser.add_argument('--capacity-matrix-out', type=pathlib.Path, help='Save the verified eligible matrix and first boundary candidates')
     args = parser.parse_args()
     if len(args.triage_block) != len(args.longscreen_block) or any(len(set(values)) != len(values)
             for values in (args.triage_block, args.longscreen_block)):
         parser.error('Provide distinct triage/longscreen block pairs in matching order')
     reports = [comparison(triage, longscreen, args.root) for triage, longscreen in zip(args.triage_block, args.longscreen_block)]
     result = combine(reports, args.root) if len(reports) > 1 else reports[0]
+    if args.capacity_matrix_out:
+        if len(reports) < 2:
+            parser.error('Capacity matrix generation requires both original and supplemental screening blocks')
+        if args.capacity_matrix_out.exists():
+            parser.error('Choose a new path for the verified capacity matrix')
+        save(args.capacity_matrix_out, capacity_matrix(reports, result))
     print(json.dumps(result, ensure_ascii=False, indent=2))
