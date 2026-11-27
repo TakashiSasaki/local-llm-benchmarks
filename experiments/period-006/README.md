@@ -78,3 +78,21 @@ IQ3_M、Q8_0 K/V、MTP OFF、expertキャッシュ0で、読み込み方式ま�
 - [読み込み方式noneの結果](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu29-none-r1-speed/summary.json) / [メモリ要約](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu29-none-r1/summaries/memory.json)
 - [生成6スレッドの結果](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu29-t6-r1-speed/summary.json)
 - [モデル重み・KV・作業領域の実際の配置](PLACEMENT_EVIDENCE.md)
+
+### マイクロバッチとKV精度
+
+IQ3_M、CPU MoE 29層、mmap、expertキャッシュ0。4,096入力／256出力と128入力／2,048出力のリクエストハッシュと実測トークン数を照合した。各条件1回。
+
+| 本体K/V | MTP | `-ub` | 4,096入力／256出力 | 128入力／2,048出力 | 最小空きRAM | 最大専用VRAM |
+|---|---|---:|---:|---:|---:|---:|
+| Q8_0/Q8_0 | OFF | 128 | 29.188 s | 55.666 s | 3.65 GiB | 6,791 MiB |
+| Q8_0/Q8_0 | OFF | 256 | 20.241 s | 55.960 s | 3.61 GiB | 6,801 MiB |
+| F16/F16 | OFF | 128 | 29.253 s | 57.603 s | 3.01 GiB | 7,389 MiB |
+| Q8_0/Q8_0 | ON | 128 | 28.535 s | 61.546 s | 2.67 GiB | 7,845 MiB |
+| Q8_0/Q4_0 | ON | 128 | 29.185 s | 61.221 s | 2.53 GiB | 7,685 MiB |
+
+`-ub 256` は短文の入力処理を183.31から306.85 tok/sへ上げ、短文の経過時間を30.7%縮めた。起動ログのCUDA0作業領域は374から396 MiBに増えた。F16/F16の本体KVは1,280 MiB、Q8_0/Q8_0は680 MiB、Q8_0/Q4_0は520 MiB。MTP ON同士でVをQ4_0にすると専用VRAMピークが160 MiB減り、草案用のF16 KVは128 MiBで一致した。長い生成ではQ8_0/Q4_0でも草案1,248トークンが採用された。今回の初期試行のリクエスト記録には単調時計の開始時刻がなく、ページ入力の負荷中サンプル数は最終判定に使えない。長文での継続使用量と品質は次段で確認する。
+
+- [マイクロバッチ256の速度](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu29-ub256-r1-speed/summary.json) / [起動ログ](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu29-ub256-r1/logs/llama-server.log)
+- [F16/F16の速度](../../runs/period-006-placement-triage-20261127-a-iq3m-f16-cpu29-r1-speed/summary.json) / [起動ログ](../../runs/period-006-placement-triage-20261127-a-iq3m-f16-cpu29-r1/logs/llama-server.log)
+- [Q8_0/Q4_0・MTP ONの速度](../../runs/period-006-placement-triage-20261127-a-iq3m-q4v-cpu29-on-r1-speed/summary.json) / [起動ログ](../../runs/period-006-placement-triage-20261127-a-iq3m-q4v-cpu29-on-r1/logs/llama-server.log)
