@@ -30,3 +30,19 @@ Windowsのtufa15で、1スロット65,536トークンを保持したQwen3.6-35B-
 - [応答runの集計](../../runs/period-006-iq3m-q8-cpu29-mtp-on-screen-20261127-speed/summary.json) / [記録した入力の定義](../../runs/period-006-iq3m-q8-cpu29-mtp-on-screen-20261127-speed/configs/workload.json)
 
 リポジトリルートで `python -B tools/verify_placement64k.py period-006-iq3m-q8-cpu29-mtp-on-screen-20261127` を実行すると、保存されたストリーム、実効サンプリング条件、トークン数、モデル・ランタイム識別、メモリ極値を照合できる。
+
+### MTP ON/OFFの対応する初期試験
+
+IQ3_M・Q8_0 K/V・CPU MoE 29層・mmap・expertキャッシュ0で、同一のリクエストを別々の起動で各1回実行した。ログレベルとメモリ計測の設定を揃え、MTPのみ切り替えた。
+
+| 負荷／観測値 | MTP OFF | MTP ON |
+| --- | ---: | ---: |
+| 4,096入力 → 256出力 | 29.19秒 | 28.53秒 |
+| 128入力 → 2,048出力 | 55.67秒 | 61.55秒 |
+| 最小空き物理RAM | 3.65 GiB | 2.67 GiB |
+| 最大専用VRAM | 6,791 MiB | 7,845 MiB |
+
+2,048出力ではMTP ONが1,239 draftトークンを採用し、生成速度は33.65 tok/sだった。OFFは37.26 tok/s。短文の順位は逆であり、各1回の観測から全負荷の勝者は決めない。保存したリクエストのSHA-256、実際の生成トークン、503サンプルの先行試験とは独立したメモリ時系列を照合した。
+
+- [MTP OFFの本体run](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu29-off-r1/manifest.json) / [速度と生データ](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu29-off-r1-speed/summary.json)
+- [MTP ONの本体run](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu29-on-r1/manifest.json) / [速度と生データ](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu29-on-r1-speed/summary.json)
