@@ -11,7 +11,7 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / 'src'))
 from local_llm_benchmarks.study import ROOT, load, resolve_run, validate_run
 from local_llm_benchmarks.output_errors import is_output_parser_error
-from verify_placement64k import verify
+from verify_placement64k import verify, verify_launch
 
 WORKLOADS = ('short', 'medium', 'long', 'long_generation')
 QUALITY_GATES = {'humaneval': (20, 1), 'bfcl': (80, 4)}
@@ -34,6 +34,7 @@ def profile(run_id, root=ROOT):
     parent = resolve_run(run_id, root)
     manifest = load(parent / 'manifest.json')
     config = manifest['config']['profile']
+    verify_launch(parent, config)
     runtime = load(parent / 'configs/runtime-file-verification.json')
     return (manifest['config']['model']['sha256'], runtime['sha256'], config['runtime_build'], config['runtime_commit'], tuple(config['server_args']), config['mtp'])
 
@@ -64,7 +65,8 @@ def quality(group, recipe=None):
     parent = resolve_run(run_id)
     manifest = validate_run(parent)
     assert manifest['status'] == 'complete', run_id
-    assert recipe is None or profile(run_id) == recipe, 'Timing and quality profiles differ'
+    saved_recipe = profile(run_id)
+    assert recipe is None or saved_recipe == recipe, 'Timing and quality profiles differ'
     summary = load(parent / 'summary.json')
     cleanup = load(parent / 'configs/cleanup.json')
     assert cleanup['server_stopped'] and not cleanup['resource_guard']

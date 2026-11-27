@@ -24,6 +24,8 @@ CPU MoE 29層のON／OFF差は、GPUモデルバッファ856.36 MiB、GPU上の�
 
 ### 生ログと再確認
 
+`tools/verify_placement64k.py` は保存された起動コマンドと設定を比較し、`/props` のモデル別名・ビルド・スロット数・容量を照合する。起動ログから本体とMTP草案それぞれのKV配置・精度・セル数を再計算する。初回の探索ログはログレベルのためKV割当を収録しておらず、検証結果の `kv_buffers` は `null`。本測定の試行には割当ログが必要。
+
 - [28層 mmap MTP OFF](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu28-off-r1/logs/llama-server.log)
 - [29層 mmap MTP OFF](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu29-off-r1/logs/llama-server.log) / [none MTP OFF](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu29-none-r1/logs/llama-server.log) / [mmap MTP ON](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu29-on-r1/logs/llama-server.log)
 - [30層 mmap MTP ON](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu30-on-r1/logs/llama-server.log)

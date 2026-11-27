@@ -56,6 +56,21 @@ class PlacementEvidence(unittest.TestCase):
         with self.assertRaises(AssertionError):
             verifier.moe_cache_evidence(shutdown.replace('(6 on', '(13 on'))
 
+    def test_target_and_draft_kv_are_checked_against_their_own_types(self):
+        log = ('I llama_kv_cache: CUDA0 KV buffer size = 520.00 MiB\n'
+               'I llama_kv_cache: size = 520.00 MiB ( 65536 cells, 10 layers, 1/1 seqs), K (q8_0): 340.00 MiB, V (q4_0): 180.00 MiB\n'
+               'I llama_kv_cache: CUDA0 KV buffer size = 128.00 MiB\n'
+               'I llama_kv_cache: size = 128.00 MiB ( 65536 cells, 1 layers, 1/1 seqs), K (f16): 64.00 MiB, V (f16): 64.00 MiB')
+        args = ['--device', 'CUDA0', '-ctk', 'q8_0', '-ctv', 'q4_0', '--spec-type', 'draft-mtp',
+                '--spec-draft-type-k', 'f16', '--spec-draft-type-v', 'f16']
+        result = verifier.verify_kv_buffers(log, args)
+        self.assertEqual(result['target']['value_type'], 'q4_0')
+        self.assertEqual(result['draft'][0]['value_type'], 'f16')
+        with self.assertRaisesRegex(AssertionError, 'KV device differs'):
+            verifier.verify_kv_buffers(log, args + ['--no-kv-offload'])
+        with self.assertRaisesRegex(AssertionError, 'Draft KV allocation missing'):
+            verifier.verify_kv_buffers('\n'.join(log.splitlines()[:2]), args)
+
     def test_paging_streak_cannot_bridge_requests_or_missing_samples(self):
         counters = {1: 2048, 2: 2048, 3: 2048, 4: None, 5: 2048, 6: 2048, 7: 2048}
         log = [{'monotonic': time, 'windows_counters': {'pages_input_per_second': rate} if rate else None}
@@ -151,7 +166,7 @@ class PlacementEvidence(unittest.TestCase):
             workloads = ('short', 'long_generation') if stage == 'triage' else ('medium', 'long')
             seconds = 1 if name == (names[0] if stage == 'triage' else names[1]) else 2
             return {'stage': stage, 'run': run, 'cases': {case: {'seconds': seconds, 'request_sha256': case} for case in workloads},
-                    'min_ram_bytes': 2**32, 'peak_gpu_mib': 7000, 'sampled_memory_pass': True, 'moe_cache': {}}
+                    'min_ram_bytes': 2**32, 'peak_gpu_mib': 7000, 'sampled_memory_pass': True, 'moe_cache': {}, 'kv_buffers': {}}
 
         with mock.patch.object(screening, 'read_block', side_effect=lambda _, stage, _root: (matrix, triage if stage == 'triage' else longscreen)), \
              mock.patch.object(screening, 'load', return_value=admission), \

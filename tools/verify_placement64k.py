@@ -15,6 +15,42 @@ SAMPLER = {'temperature': 0, 'top_k': 0, 'top_p': 1, 'min_p': 0, 'repeat_penalty
            'seed': 42, 'ignore_eos': True, 'stream': True}
 CACHE_ALLOC = re.compile(r'(\w+) MoE cache size =\s*([\d.]+) MiB for ([\d.]+) MiB of host experts, ([\d.]+)% of the misses on the CPU')
 CACHE_STATS = re.compile(r'llama_moe_cache: ubatch\s+(<=|>)\s+8: hits = (\d+), misses = (\d+) \((\d+) on the CPU\), hit rate = ([\d.]+)%, uploaded = ([\d.]+) MiB')
+KV_BUFFER = re.compile(r'llama_kv_cache:\s+(\w+) KV buffer size =\s*([\d.]+) MiB')
+KV_TYPES = re.compile(r'llama_kv_cache: size =\s*[\d.]+ MiB \(\s*(\d+) cells,.*\), K \(([^)]+)\):.*V \(([^)]+)\):')
+
+
+def verify_launch(parent, profile):
+    args = load(parent / 'configs/server-command.json')['args']
+    expected = [profile['runtime_executable'], '-m', profile['model'], '--host', '127.0.0.1', '--port', '8089',
+                '--alias', profile['profile_id'], *profile['server_args']]
+    assert args == expected, 'Recorded server command differs from the claimed profile'
+    props = load(parent / 'configs/server-props.json')
+    assert props['model_alias'] == profile['profile_id']
+    assert props['total_slots'] == 1 and props['default_generation_settings']['n_ctx'] == 65536
+    assert props['build_info'] == f"{profile['runtime_build']}-{profile['runtime_commit']}"
+    return props
+
+
+def verify_kv_buffers(log, args):
+    buffers = KV_BUFFER.findall(log)
+    types = KV_TYPES.findall(log)
+    if not (buffers or types):
+        return None
+    assert len(buffers) == len(types), 'KV allocation evidence incomplete'
+    entries = [{'device': device, 'mib': float(size), 'cells': int(cells), 'key_type': key, 'value_type': value}
+               for (device, size), (cells, key, value) in zip(buffers, types)]
+    target = entries[0]
+    assert target['cells'] == 65_536
+    assert (target['key_type'], target['value_type']) == (args[args.index('-ctk') + 1], args[args.index('-ctv') + 1])
+    expected_device = 'CPU' if '--no-kv-offload' in args else args[args.index('--device') + 1]
+    assert target['device'] == expected_device, 'KV device differs from the configured placement'
+    if args[args.index('--spec-type') + 1] == 'draft-mtp':
+        assert len(entries) == 2 and entries[1]['cells'] == 65_536, 'Draft KV allocation missing'
+        draft_types = tuple(args[args.index(flag) + 1] for flag in ('--spec-draft-type-k', '--spec-draft-type-v'))
+        assert (entries[1]['key_type'], entries[1]['value_type']) == draft_types
+    else:
+        assert len(entries) == 1, 'Unexpected draft KV allocation'
+    return {'target': target, 'draft': entries[1:]}
 
 
 def moe_cache_evidence(log):
@@ -65,11 +101,9 @@ def verify(run_id, root=ROOT):
     profile = manifest['config']['profile']
     assert parent_manifest['config']['profile'] == profile
     model = load(parent / 'configs/model-file-verification.json')
-    assert model['verified'] and model['sha256'] == parent_manifest['config']['model']['sha256']
+    assert model['verified'] and model['sha256'] == profile['model_hash'] == parent_manifest['config']['model']['sha256']
     runtime = load(parent / 'configs/runtime-file-verification.json')
-    props = load(parent / 'configs/server-props.json')
-    assert props['total_slots'] == 1 and props['default_generation_settings']['n_ctx'] == 65536
-    assert props['build_info'] == f"{profile['runtime_build']}-{profile['runtime_commit']}"
+    props = verify_launch(parent, profile)
     cleanup = load(parent / 'configs/cleanup.json')
     assert cleanup['server_stopped'] and not cleanup['resource_guard']
     rows = load(child / 'summaries/cases.json')
@@ -140,11 +174,14 @@ def verify(run_id, root=ROOT):
     paging = paging_evidence(samples, active_windows)
     paging_samples = sum(row['valid_samples'] for row in paging.values())
     sustained = any(row['sustained'] for row in paging.values()) if paging_samples else None
-    cache = moe_cache_evidence((parent / 'logs/llama-server.log').read_text(encoding='utf-8', errors='replace'))
+    server_log = (parent / 'logs/llama-server.log').read_text(encoding='utf-8', errors='replace')
+    cache = moe_cache_evidence(server_log)
+    kv = verify_kv_buffers(server_log, profile['server_args'])
+    assert kv is not None or dataset['stage'] == 'screen', 'KV allocation missing'
     return {'run': run_id, 'stage': dataset['stage'], 'cases': result, 'min_ram_bytes': minimum,
             'model_sha256': model['sha256'], 'runtime_sha256': runtime['sha256'], 'fixture_sha256': dataset['sha256'],
             'peak_gpu_mib': maximum, 'samples': len(samples), 'paging_samples': paging_samples, 'paging_by_request': paging,
-            'moe_cache': cache, 'shutdown': cleanup.get('shutdown'), 'native_thinking': native,
+            'moe_cache': cache, 'kv_buffers': kv, 'shutdown': cleanup.get('shutdown'), 'native_thinking': native,
             'sustained_page_inputs_observed': sustained,
             'sampled_memory_pass': minimum >= profile['minimum_available_ram_bytes'] and maximum <= profile['maximum_gpu_used_mib']}
 

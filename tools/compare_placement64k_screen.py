@@ -64,7 +64,7 @@ def comparison(triage_id, longscreen_id, root=ROOT):
                       'min_ram_bytes': min(short['min_ram_bytes'], long['min_ram_bytes']),
                       'peak_gpu_mib': max(short['peak_gpu_mib'], long['peak_gpu_mib']),
                       'sampled_memory_pass': short['sampled_memory_pass'] and long['sampled_memory_pass'],
-                      'longscreen_moe_cache': long['moe_cache']}
+                      'longscreen_moe_cache': long['moe_cache'], 'longscreen_kv_buffers': long['kv_buffers']}
 
     reference = matrix['comparators']['latency']
     if reference in rows:
