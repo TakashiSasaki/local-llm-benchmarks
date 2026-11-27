@@ -28,6 +28,7 @@ def verify(run_id):
     assert len(rows) == {'screen': 6, 'triage': 3, 'capacity': 2, 'confirmation': 5}[dataset['stage']]
     assert len(set(row['id'] for row in rows)) == len(rows)
     result = {}
+    active_windows = []
     for row in rows:
         raw = load(child / 'raw' / (row['id'] + '.json'))
         final = raw['events'][-1]
@@ -49,6 +50,8 @@ def verify(run_id):
             assert row['quality'] == {'actual': actual, 'expected': expected, 'passed': actual == expected}
         if row['id'] != 'warmup':
             result[row['id']] = {**row, 'prompt_sha256': hashlib.sha256(json.dumps(request['prompt']).encode()).hexdigest()}
+            if 'started_monotonic' in raw:
+                active_windows.append((raw['started_monotonic'], raw['started_monotonic'] + raw['seconds']))
     draft = sum(row['timings'].get('draft_n', 0) for row in rows)
     assert draft == summary['draft_tokens'] and (draft > 0) == (profile['mtp'] == 'on')
     with (parent / 'logs/memory.jsonl').open(encoding='utf-8') as file:
@@ -57,8 +60,13 @@ def verify(run_id):
     maximum = max(row['gpu_used_mib'] for row in samples if row['gpu_used_mib'] is not None)
     saved = load(parent / 'summaries/memory.json')
     assert minimum == saved['minimum_available_ram_bytes'] and maximum == saved['peak_gpu_used_mib_system_total']
+    counters = [sample['windows_counters'] for sample in samples
+                if sample.get('windows_counters') and any(start <= sample['monotonic'] <= end for start, end in active_windows)]
+    high = [item['pages_input_per_second'] >= 1024 for item in counters if item['pages_input_per_second'] is not None]
+    sustained = any(all(high[index:index + 3]) for index in range(len(high) - 2))
     return {'run': run_id, 'stage': dataset['stage'], 'cases': result, 'min_ram_bytes': minimum,
-            'peak_gpu_mib': maximum, 'samples': len(samples),
+            'peak_gpu_mib': maximum, 'samples': len(samples), 'paging_samples': len(high),
+            'sustained_page_inputs_observed': sustained if high else None,
             'sampled_memory_pass': minimum >= profile['minimum_available_ram_bytes'] and maximum <= profile['maximum_gpu_used_mib']}
 
 

@@ -89,7 +89,7 @@ def collect(path, endpoint, model, stage, repeat):
                     if first is None and (event.get('content') or event.get('tokens')):
                         first = arrival
         finally:
-            raw.update(seconds=time.monotonic() - start, ttft=first)
+            raw.update(started_monotonic=start, seconds=time.monotonic() - start, ttft=first)
             save(destination, raw)
         final = raw['events'][-1]
         times = final['timings']
