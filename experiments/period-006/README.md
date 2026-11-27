@@ -382,3 +382,16 @@ IQ3_M、CPU MoE 31層、mmap、GPU Q8_0 KV、MTP OFF、マイクロバッチ128�
 ```powershell
 python -B tools/compare_placement64k_screen.py --triage-block period-006-placement-triage-20261127-a --longscreen-block period-006-placement-longscreen-20261127-a
 ```
+
+### Q4_K_M・F16 KVのピン留めによる品質対照の再探索
+
+2026-11-27 15:20:23 JSTにピン留めの初期比較2構成が完走した。Q4_K_Mとb12751を固定し、1スロット65,536、本体F16 K/VはCUDA0に1,280 MiB、MTP OFF、expertキャッシュ0、論理バッチ512・マイクロバッチ128。両構成の負荷別リクエストハッシュと実入力・出力数は一致し、生成トークン列は2負荷とも異なった。各条件1回。
+
+| CPU MoE | GPUモデル重み | ピン留めしたホスト重み | 4,096／256 | 128／2,048 | 最大専用VRAM | 最小空きRAM |
+|---|---:|---:|---:|---:|---:|---:|
+| 32層 | 5,365.06 MiB | 15,020.81 MiB | 32.507秒 | 56.004秒 | 7,353 MiB | 4.22 GiB |
+| 31層 | 5,863.06 MiB | 14,522.81 MiB | 31.383秒 | 54.586秒 | 7,851 MiB | 4.72 GiB |
+
+32層の以前のmmap試行と比べ、実行引数の差は `--load-mode mmap` → `none` のみ。4,096入力のリクエストは一致した。サーバー起動前の空きRAMは19.91→19.84 GiB。モデル重み15,020.81 MiBは `CPU_Mapped` から `CUDA_Host` に変わり、GPUモデル重みと専用VRAMのピークは同じだった。mmap試行は最小空きRAM 1.05 GiBで保護停止、ピン留め試行は4.22 GiBで完走。ピン留めの起動は32層で23.01秒、31層で23.09秒で、上表のリクエスト時間とは別計測。[mmap保護停止](../../runs/period-006-placement-triage-20261127-a-q4-f16-cpu32-r1/configs/cleanup.json) / [ピン留め32層の起動ログ](../../runs/period-006-placement-triage-20261127-q4-pinned-q4-f16-cpu32-pinned-r1/logs/llama-server.log) / [ピン留め31層の起動ログ](../../runs/period-006-placement-triage-20261127-q4-pinned-q4-f16-cpu31-pinned-r1/logs/llama-server.log)
+
+ピン留めの32層は53件、31層は51件のメモリサンプル。両構成とも負荷中の有効ページ入力サンプルは4,096入力で2件、2,048出力で3件だった。32層の最大値は順に723、0ページ/秒、31層は119,548、235ページ/秒。31層は専用VRAMの上限7,932 MiBまで81 MiB。両構成を32,768／61,440入力の長文試験に進め、予定した32層→31層の順に品質対照の条件を確認する。[初期比較全件](../../runs/period-006-placement-triage-20261127-q4-pinned/summary.json) / [32層の速度と生データ](../../runs/period-006-placement-triage-20261127-q4-pinned-q4-f16-cpu32-pinned-r1-speed/summary.json) / [31層の速度と生データ](../../runs/period-006-placement-triage-20261127-q4-pinned-q4-f16-cpu31-pinned-r1-speed/summary.json)
