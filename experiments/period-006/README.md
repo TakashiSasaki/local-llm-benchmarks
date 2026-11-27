@@ -395,3 +395,14 @@ python -B tools/compare_placement64k_screen.py --triage-block period-006-placeme
 32層の以前のmmap試行と比べ、実行引数の差は `--load-mode mmap` → `none` のみ。4,096入力のリクエストは一致した。サーバー起動前の空きRAMは19.91→19.84 GiB。モデル重み15,020.81 MiBは `CPU_Mapped` から `CUDA_Host` に変わり、GPUモデル重みと専用VRAMのピークは同じだった。mmap試行は最小空きRAM 1.05 GiBで保護停止、ピン留め試行は4.22 GiBで完走。ピン留めの起動は32層で23.01秒、31層で23.09秒で、上表のリクエスト時間とは別計測。[mmap保護停止](../../runs/period-006-placement-triage-20261127-a-q4-f16-cpu32-r1/configs/cleanup.json) / [ピン留め32層の起動ログ](../../runs/period-006-placement-triage-20261127-q4-pinned-q4-f16-cpu32-pinned-r1/logs/llama-server.log) / [ピン留め31層の起動ログ](../../runs/period-006-placement-triage-20261127-q4-pinned-q4-f16-cpu31-pinned-r1/logs/llama-server.log)
 
 ピン留めの32層は53件、31層は51件のメモリサンプル。両構成とも負荷中の有効ページ入力サンプルは4,096入力で2件、2,048出力で3件だった。32層の最大値は順に723、0ページ/秒、31層は119,548、235ページ/秒。31層は専用VRAMの上限7,932 MiBまで81 MiB。両構成を32,768／61,440入力の長文試験に進め、予定した32層→31層の順に品質対照の条件を確認する。[初期比較全件](../../runs/period-006-placement-triage-20261127-q4-pinned/summary.json) / [32層の速度と生データ](../../runs/period-006-placement-triage-20261127-q4-pinned-q4-f16-cpu32-pinned-r1-speed/summary.json) / [31層の速度と生データ](../../runs/period-006-placement-triage-20261127-q4-pinned-q4-f16-cpu31-pinned-r1-speed/summary.json)
+
+### Q4_K_M・F16 KV、CPU MoE 32層の長文試験
+
+ピン留めした32層構成は初期試験と同じモデル・実行ファイル・起動引数で長文2負荷を完走した。1スロット65,536セルのF16 K/V 1,280 MiBをCUDA0に確保。IQ3_M・CPU MoE 29層・マイクロバッチ128の速度対照とも長文2負荷のリクエストハッシュおよび実入出力数が一致し、応答トークン列は異なった。各条件1回。
+
+| 入力／出力 | Q4_K_M総時間 | Q4_K_M TTFT | Q4_K_M prefill | Q4_K_M生成 | IQ3_M対照の総時間 |
+|---|---:|---:|---:|---:|---:|
+| 32,768／256 | 221.284秒 | 213.713秒 | 153.34 tok/s | 33.69 tok/s | 189.487秒 |
+| 61,440／256 | 416.388秒 | 408.199秒 | 150.53 tok/s | 31.15 tok/s | 357.881秒 |
+
+Q4_K_Mの306メモリサンプルで最小空きRAM 4.37 GiB、最大専用VRAM 7,353 MiB。負荷中のページ入力は32Kで有効13件・最大2,270ページ/秒、60Kで24件・最大177ページ/秒。1,024ページ/秒以上の3回連続は観測されなかった。起動は22.05秒で、上表のリクエスト時間とは別計測。この段階では長文のメモリ基準を満たした。HumanEval・BFCLの品質対照は別runで計測する。[長文の速度と生データ](../../runs/period-006-placement-longscreen-20261127-q4-pinned-q4-f16-cpu32-pinned-r1-speed/summary.json) / [メモリ時系列](../../runs/period-006-placement-longscreen-20261127-q4-pinned-q4-f16-cpu32-pinned-r1/logs/memory.jsonl)
