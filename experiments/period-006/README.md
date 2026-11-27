@@ -674,3 +674,19 @@ Q4_K_M・F16対照がThinking ONで上限に達した `simple_python_57` は、�
 2026-11-27 22:28:32 JSTに固定20問を完了し、標準Windows採点器で **19／20問正答**。Q4_K_M・F16対照は18／20、共通対照の下限は17／20。モデル別名を除くリクエストはQ4_K_Mと29層・キャッシュなしの512構成と一致した。512構成とは全20問の合否が一致し、両構成で `HumanEval/62` が不合格、`HumanEval/163` が正答だった。応答からの再抽出コードは採点対象と一致し、固定採点器の基準解は20／20。旧採点器で同じコードを採点した参考値は19／20。[共通対照の集計](../../runs/period-006-placement-quality-20261127-firstverified-iq3m-q8-cpu29-off-r1-humaneval-off/summary.json) / [問題別採点](../../runs/period-006-placement-quality-20261127-firstverified-iq3m-q8-cpu29-off-r1-humaneval-off/summaries/cases.json) / [Q4_K_M対照](../../runs/period-006-placement-quality-20261127-q4-pinned-q4-f16-cpu32-pinned-r1-humaneval-off/summary.json) / [512の集計](../../runs/period-006-placement-quality-20261127-firstverified-iq3m-q8-cpu29-ub512-r1-humaneval-off/summary.json)
 
 20件すべてが `stop` で終了。思考欄、出力上限到達、最終コードの欠落と出力パーサーエラーは0件。出力は最小53・中央値190.5・最大2,126トークン、リクエスト時間は中央値6.08秒、合計188.96秒。共通対照はBFCL Thinking OFF／ON、HumanEval Thinking OFFの3条件を通過し、残るHumanEval Thinking ONの収録に進んだ。[採点器の記録](../../runs/period-006-placement-quality-20261127-firstverified-iq3m-q8-cpu29-off-r1-humaneval-off/configs/grader-policy.json) / [基準解の結果](../../runs/period-006-placement-quality-20261127-firstverified-iq3m-q8-cpu29-off-r1-humaneval-off/configs/canonical-controls.json)
+
+### 共通対照・マイクロバッチ128の品質、HumanEval Thinking ONと反復への入場
+
+2026-11-27 22:52:45 JSTに固定20問を完了し、標準Windows採点器で **20／20問正答**。Q4_K_M・F16対照19／20に対する下限18／20を満たした。モデル別名を除くリクエストはQ4_K_Mと29層・キャッシュなしの512構成に一致し、512構成も全20問正答した。対照が不合格だった `HumanEval/163` は両方のIQ3_M構成が正答。生応答から再抽出したコードは採点対象と一致し、基準解は20／20、同じコードの旧採点器での参考値は19／20。[共通対照の集計](../../runs/period-006-placement-quality-20261127-firstverified-iq3m-q8-cpu29-off-r1-humaneval-on/summary.json) / [問題別採点](../../runs/period-006-placement-quality-20261127-firstverified-iq3m-q8-cpu29-off-r1-humaneval-on/summaries/cases.json) / [Q4_K_M対照](../../runs/period-006-placement-quality-20261127-q4-pinned-q4-f16-cpu32-pinned-r1-humaneval-on/summary.json)
+
+全20件の思考欄を観測し、すべて `stop` で終了。出力上限到達、最終コードの欠落、出力パーサーエラーは0件。出力は最小379・中央値2,293・最大6,342トークン。リクエスト時間は中央値61.87秒、合計1,442.62秒。64K境界試験とモデル・実行ファイルのハッシュ、実引数を照合した。1,697メモリサンプルで最大専用VRAM 6,817 MiB、空きRAMは最小3.50 GiB。保護停止は0件。[共通対照の4条件](../../runs/period-006-placement-quality-20261127-firstverified-iq3m-q8-cpu29-off-r1/summary.json) / [採点器の記録](../../runs/period-006-placement-quality-20261127-firstverified-iq3m-q8-cpu29-off-r1-humaneval-on/configs/grader-policy.json) / [メモリ時系列](../../runs/period-006-placement-quality-20261127-firstverified-iq3m-q8-cpu29-off-r1/logs/memory.jsonl)
+
+第1品質ブロックはIQ3_Mの3構成がすべて完走し、各200応答を保存した。表の各列は正答数。速度分母のマイクロバッチ128も境界・品質の採用条件を満たした。22:53:00 JSTに `period-006-placement-confirmation-20261127-firstverified` が始まり、全3構成を入場させた。確認用データを使う4負荷を5回、各回で構成順を固定シードの乱数で変え、1構成ごとに独立起動する。[第1品質ブロック全件](../../runs/period-006-placement-quality-20261127-firstverified/summary.json) / [境界からの入場記録](../../runs/period-006-placement-quality-20261127-firstverified/configs/quality-candidate-admission.json) / [反復入力](../../datasets/placement64k/v1/confirmation.json)
+
+| 量子化・CPU MoE・キャッシュ・マイクロバッチ | BFCL OFF／80 | BFCL ON／80 | HumanEval OFF／20 | HumanEval ON／20 |
+|---|---:|---:|---:|---:|
+| Q4_K_M・32層・なし・128（F16品質対照） | 74 | 72 | 18 | 19 |
+| 事前の合格ライン | 70 | 68 | 17 | 18 |
+| IQ3_M・30層・512 MiB・512 | 71 | 70 | 18 | 20 |
+| IQ3_M・29層・なし・512 | 72 | 70 | 19 | 20 |
+| IQ3_M・29層・なし・128 | 72 | 70 | 19 | 20 |
