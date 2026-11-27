@@ -80,10 +80,52 @@ def comparison(triage_id, longscreen_id, root=ROOT):
             'scope': 'Exploratory single-pass latency and observed memory. Final capacity, quality and repeated timing are separate.'}
 
 
+def combine(reports, root=ROOT):
+    reference = reports[0]['latency_reference']
+    common = reports[0]['measured'][reference]
+    reference_recipe = profile(common['longscreen_run'], root)
+    baselines, candidates, incomplete = [], {}, {}
+    seen = set()
+    for report in reports:
+        assert report['latency_reference'] == reference, 'Screening reports need the same latency reference'
+        baseline = report['measured'][reference]
+        assert profile(baseline['longscreen_run'], root) == reference_recipe, 'Reference placement changed between matrices'
+        for case in WORKLOADS:
+            assert baseline['cases'][case]['request_sha256'] == common['cases'][case]['request_sha256'], f'Reference request changed: {case}'
+        block = report['longscreen_block']
+        baselines.append({'block': block, 'triage_run': baseline['triage_run'], 'longscreen_run': baseline['longscreen_run'],
+                          'seconds': {case: baseline['cases'][case]['seconds'] for case in WORKLOADS},
+                          'sampled_memory_pass': baseline['sampled_memory_pass']})
+        names = (set(report['measured']) | set(report['incomplete'])) - {reference}
+        assert not (seen & names), 'A non-reference candidate occurs in multiple matrices'
+        seen.update(names)
+        incomplete[block] = report['incomplete']
+        for name, result in report['measured'].items():
+            if name == reference and name in candidates:
+                previous = candidates[name]
+                previous['sampled_memory_pass'] &= result['sampled_memory_pass']
+                previous['min_ram_bytes'] = min(previous['min_ram_bytes'], result['min_ram_bytes'])
+                previous['peak_gpu_mib'] = max(previous['peak_gpu_mib'], result['peak_gpu_mib'])
+                continue
+            ratios = {case: result['cases'][case]['seconds'] / baseline['cases'][case]['seconds'] for case in WORKLOADS}
+            candidates[name] = {**result, 'longscreen_block': block, 'relative_latency_by_workload': ratios}
+    feasible = [name for name, result in candidates.items() if result['sampled_memory_pass']]
+    leaders = {case: min(feasible, key=lambda name: candidates[name]['relative_latency_by_workload'][case])
+               for case in WORKLOADS} if feasible else {}
+    return {'latency_reference': reference, 'baselines': baselines, 'measured': candidates, 'incomplete': incomplete,
+            'workload_leaders': leaders, 'composite_order': sorted(feasible, key=lambda name: candidates[name]['relative_latency']),
+            'scope': 'Single-pass screening comparison using latency ratios to each matrix’s matched reference.'}
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--triage-block', required=True)
-    parser.add_argument('--longscreen-block', required=True)
+    parser.add_argument('--triage-block', action='append', required=True)
+    parser.add_argument('--longscreen-block', action='append', required=True)
     parser.add_argument('--root', type=pathlib.Path, default=ROOT)
     args = parser.parse_args()
-    print(json.dumps(comparison(args.triage_block, args.longscreen_block, args.root), ensure_ascii=False, indent=2))
+    if len(args.triage_block) != len(args.longscreen_block) or any(len(set(values)) != len(values)
+            for values in (args.triage_block, args.longscreen_block)):
+        parser.error('Provide distinct triage/longscreen block pairs in matching order')
+    reports = [comparison(triage, longscreen, args.root) for triage, longscreen in zip(args.triage_block, args.longscreen_block)]
+    result = combine(reports, args.root) if len(reports) > 1 else reports[0]
+    print(json.dumps(result, ensure_ascii=False, indent=2))

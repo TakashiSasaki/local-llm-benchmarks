@@ -191,3 +191,23 @@ class PlacementEvidence(unittest.TestCase):
             admission = runner.admit_quality_reference('period-006-test-longscreen', matrix)
         self.assertEqual(admission['selected'], 'cpu33')
         self.assertEqual([row['sampled_memory_pass'] for row in admission['candidates']], [False, True])
+
+    def test_screening_normalizes_each_trial_to_its_own_matched_reference(self):
+        def report(block, candidate, reference_time, candidate_time):
+            rows = {}
+            for name, seconds in [('control', reference_time), (candidate, candidate_time)]:
+                rows[name] = {'longscreen_run': f'{block}-{name}', 'triage_run': f'triage-{block}-{name}',
+                              'sampled_memory_pass': True, 'min_ram_bytes': 4 * 2**30, 'peak_gpu_mib': 7000,
+                              'relative_latency': seconds / reference_time,
+                              'cases': {case: {'seconds': seconds, 'request_sha256': case} for case in ranking.WORKLOADS}}
+            return {'latency_reference': 'control', 'longscreen_block': block, 'measured': rows, 'incomplete': {}}
+
+        first = report('first', 'better-relative', 100, 80)
+        second = report('second', 'lower-raw-time', 50, 45)
+        with mock.patch.object(screening, 'profile', return_value=('fixed-recipe',)):
+            result = screening.combine([first, second])
+            self.assertEqual(result['composite_order'], ['better-relative', 'lower-raw-time', 'control'])
+            self.assertEqual(result['workload_leaders']['long'], 'better-relative')
+            second['measured']['control']['cases']['long']['request_sha256'] = 'different request'
+            with self.assertRaisesRegex(AssertionError, 'Reference request changed'):
+                screening.combine([first, second])
