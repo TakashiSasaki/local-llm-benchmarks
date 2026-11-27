@@ -406,3 +406,16 @@ python -B tools/compare_placement64k_screen.py --triage-block period-006-placeme
 | 61,440／256 | 416.388秒 | 408.199秒 | 150.53 tok/s | 31.15 tok/s | 357.881秒 |
 
 Q4_K_Mの306メモリサンプルで最小空きRAM 4.37 GiB、最大専用VRAM 7,353 MiB。負荷中のページ入力は32Kで有効13件・最大2,270ページ/秒、60Kで24件・最大177ページ/秒。1,024ページ/秒以上の3回連続は観測されなかった。起動は22.05秒で、上表のリクエスト時間とは別計測。この段階では長文のメモリ基準を満たした。HumanEval・BFCLの品質対照は別runで計測する。[長文の速度と生データ](../../runs/period-006-placement-longscreen-20261127-q4-pinned-q4-f16-cpu32-pinned-r1-speed/summary.json) / [メモリ時系列](../../runs/period-006-placement-longscreen-20261127-q4-pinned-q4-f16-cpu32-pinned-r1/logs/memory.jsonl)
+
+### Q4_K_M・F16 KV、CPU MoE 31層の長文と対照選定
+
+2026-11-27 15:43:14 JSTにピン留めの長文試験2構成が完走した。31層の起動条件は32層から `--n-cpu-moe` のみ変更し、本体F16 K/Vは同じくCUDA0の65,536セル・1,280 MiB。両構成とIQ3_M速度対照で、4負荷それぞれのリクエストハッシュと実入出力数を照合した。生成トークン列は4負荷とも異なった。各条件1回。
+
+| 入力／出力 | 32層の総時間 | 31層の総時間 | 31層のTTFT | 31層のprefill | 31層の生成 |
+|---|---:|---:|---:|---:|---:|
+| 32,768／256 | 221.284秒 | 214.745秒 | 207.364秒 | 158.05 tok/s | 34.56 tok/s |
+| 61,440／256 | 416.388秒 | 404.160秒 | 396.105秒 | 155.12 tok/s | 31.67 tok/s |
+
+31層は60Kで12.23秒速かった。長文試験297メモリサンプルの最小空きRAMは32層→31層で4.37→4.86 GiB、最大専用VRAMは7,353→7,851 MiB。上限7,932 MiBまでの余裕は579→81 MiB。31層の長文試験中のページ入力は32Kで有効12件、60Kで24件、いずれも最大0ページ/秒だった。31層の初期試験で観測した短文の大きな単発値は上に記録した。
+
+`iq3m-q8-cpu29-off` の各負荷を分母にした4負荷の探索指数は32層が1.1108、31層が1.0778。31層の128入力／2,048出力は54.586秒で、速度対照の55.666秒より短かった。両構成とも長文のメモリ基準を満たし、事前に定めた試行順に従って32層をQ4_K_M・F16 KVの品質対照として選んだ。選定の記録IDは `period-006-placement-quality-20261127-q4-pinned`。HumanEval 20問とBFCL 80問をThinking OFF、ONで実行する。[長文の全件結果](../../runs/period-006-placement-longscreen-20261127-q4-pinned/summary.json) / [31層の速度と生データ](../../runs/period-006-placement-longscreen-20261127-q4-pinned-q4-f16-cpu31-pinned-r1-speed/summary.json) / [31層のメモリ時系列](../../runs/period-006-placement-longscreen-20261127-q4-pinned-q4-f16-cpu31-pinned-r1/logs/memory.jsonl)
