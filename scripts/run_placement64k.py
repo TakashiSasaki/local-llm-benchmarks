@@ -1,5 +1,6 @@
 """Serial placement blocks with deterministic ordering and durable cell states."""
 import argparse
+import gzip
 import json
 import pathlib
 import random
@@ -8,9 +9,30 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / 'src'))
-from local_llm_benchmarks.study import ROOT, create_run, load, now, save, snapshot_sources
+from local_llm_benchmarks.study import ROOT, create_run, load, now, save, sha, snapshot_sources
 
 MATRIX = ROOT / 'experiments/period-006/configs/placement-matrix-v1.json'
+
+
+def preflight_quality():
+    """Check the checkout and scorer before spending a model load on a quality cell."""
+    from local_llm_benchmarks.bfcl import components
+    from local_llm_benchmarks.humaneval_standard_windows import grade, provenance
+
+    dataset = ROOT / 'datasets/humaneval/b9453e8'
+    legacy_adapter = ROOT / 'artifacts/local-llm/hermes/benchmarks/compare_models.py'
+    if not legacy_adapter.is_file():
+        raise FileNotFoundError(legacy_adapter)
+    for name, digest in load(dataset / 'manifest.json')['files'].items():
+        assert sha(dataset / name) == digest, name
+    with gzip.open(dataset / 'HumanEval.jsonl.gz', 'rt', encoding='utf-8') as source:
+        sample = json.loads(next(source))
+    canonical = grade(sample['prompt'] + sample['canonical_solution'], sample)
+    assert canonical['passed'], canonical
+    problems, _, _ = components()
+    assert len(problems) == 80
+    return {'bfcl_pinned_controls': len(problems), 'humaneval_canonical': sample['task_id'],
+            'humaneval_policy': provenance(), 'legacy_adapter_sha256': sha(legacy_adapter)}
 
 
 def recipe(matrix, name):
@@ -35,6 +57,7 @@ def run(block, stage, names, repeats):
         raise ValueError('Select unique candidates from the matrix')
     if repeats < 1 or not re.fullmatch(r'[a-z0-9-]+', block):
         raise ValueError('Use a unique lowercase block ID and a positive repeat count')
+    quality_preflight = preflight_quality() if stage == 'quality' else None
     queue_id = f'period-006-placement-{stage}-{block}'
     order = []
     for rep in range(repeats):
@@ -44,6 +67,8 @@ def run(block, stage, names, repeats):
         order.extend({'candidate': name, 'repeat': rep, 'run': f'{queue_id}-{name}-r{rep + 1}', 'status': 'queued'} for name in ordered)
     path = create_run('Qwen 64K placement ' + stage, 'placement64k-block', run_id=queue_id,
                       period='period-006', config={'matrix': matrix, 'stage': stage, 'order': order})
+    if quality_preflight:
+        save(path / 'configs/quality-preflight.json', quality_preflight)
     snapshot_sources(path)
     manifest = load(path / 'manifest.json')
     manifest.update(status='running', started_at=now())

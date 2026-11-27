@@ -1,6 +1,7 @@
 """Rank only matched, capacity-checked and quality-qualified period-006 cells."""
 import argparse
 import collections
+import hashlib
 import json
 import math
 import pathlib
@@ -24,8 +25,7 @@ def cells(blocks):
         for cell in load(path / 'summary.json')['cells']:
             assert cell['run'] not in seen, cell['run']
             seen.add(cell['run'])
-            if cell['status'] == 'complete':
-                groups[cell['candidate']].append(cell)
+            groups[cell['candidate']].append(cell)
     return groups
 
 
@@ -33,7 +33,8 @@ def profile(run_id):
     parent = resolve_run(run_id)
     manifest = load(parent / 'manifest.json')
     config = manifest['config']['profile']
-    return (manifest['config']['model']['sha256'], config['runtime_build'], config['runtime_commit'], tuple(config['server_args']), config['mtp'])
+    runtime = load(parent / 'configs/runtime-file-verification.json')
+    return (manifest['config']['model']['sha256'], runtime['sha256'], config['runtime_build'], config['runtime_commit'], tuple(config['server_args']), config['mtp'])
 
 
 def confirmation(group):
@@ -42,6 +43,7 @@ def confirmation(group):
     launches = set()
     recipes = set()
     for cell in sorted(group, key=lambda cell: cell['repeat']):
+        assert cell['status'] == 'complete', f"Incomplete confirmation: {cell['run']} ({cell['status']})"
         evidence = verify(cell['run'])
         assert evidence['stage'] == 'confirmation' and evidence['sampled_memory_pass'], cell['run']
         assert evidence['paging_samples'] >= 3 and evidence['sustained_page_inputs_observed'] is False, 'Paging gate needs at least three valid samples and no sustained page-input episode'
@@ -56,6 +58,7 @@ def confirmation(group):
 
 def quality(group, recipe=None):
     assert len(group) == 1, 'Need one complete quality run per candidate'
+    assert group[0]['status'] == 'complete', f"Incomplete quality: {group[0]['run']} ({group[0]['status']})"
     run_id = group[0]['run']
     parent = resolve_run(run_id)
     manifest = validate_run(parent)
@@ -80,8 +83,34 @@ def quality(group, recipe=None):
         assert suite in QUALITY_GATES and mode in ('on', 'off') and (suite, mode) not in scores
         assert score['attempted'] == score['expected'] == QUALITY_GATES[suite][0]
         assert suite != 'humaneval' or score['grader_policy'] == 'humaneval-b9453e8-windows-full-module-v1'
+        score_file = 'cases.json' if suite == 'humaneval' else 'bfcl-cases.json'
+        id_key = 'task_id' if suite == 'humaneval' else 'id'
+        entries = load(child / 'summaries' / score_file)
+        requests = {}
+        unanswered = 0
+        for entry in entries:
+            case = entry[id_key]
+            raw = load(child / 'raw' / (case.replace('/', '_') + '.json'))
+            request = dict(raw['request'])
+            assert case not in requests and request.pop('model') == config['profile_id']
+            assert request['chat_template_kwargs']['enable_thinking'] == (mode == 'on')
+            if raw.get('http_status') == 500:
+                unanswered += 1
+            else:
+                choice = raw['response']['choices'][0]
+                assert choice['finish_reason'] == entry['finish_reason']
+                message = choice['message']
+                assert bool(message.get('reasoning_content') or message.get('reasoning')) == entry['reasoning_observed']
+                unanswered += not ((message.get('content') or '').strip() or message.get('tool_calls'))
+            requests[case] = hashlib.sha256(json.dumps(request, sort_keys=True).encode()).hexdigest()
+        assert len(requests) == score['attempted']
+        assert sum(entry['passed'] for entry in entries) == score['passed']
+        assert sum(entry['finish_reason'] == 'length' for entry in entries) == score['output_cap_hits']
+        reasoning = sum(entry['reasoning_observed'] is True for entry in entries)
+        assert reasoning == score['reasoning_observed_cases'] and bool(reasoning) == (mode == 'on')
         scores[suite, mode] = {'passed': score['passed'], 'attempted': score['attempted'],
-                               'output_cap_hits': score['output_cap_hits'], 'run': name}
+                               'output_cap_hits': score['output_cap_hits'], 'empty_final_or_failed_transport': unanswered,
+                               'reasoning_observed_cases': reasoning, 'requests': requests, 'run': name}
     assert len(scores) == 4
     return scores
 
@@ -111,9 +140,11 @@ def rank(confirms, limits, qualities, reference, quality_reference):
             for (round_id, evidence), (base_round, base_evidence) in zip(rows, reference_rows):
                 assert round_id == base_round
                 for case in WORKLOADS:
-                    assert evidence['cases'][case]['prompt_sha256'] == base_evidence['cases'][case]['prompt_sha256'], 'Confirmation token IDs differ'
+                    assert evidence['cases'][case]['request_sha256'] == base_evidence['cases'][case]['request_sha256'], 'Confirmation requests differ'
             successful = []
             for cell in limits.get(candidate, []):
+                if cell['status'] != 'complete':
+                    continue
                 evidence = verify(cell['run'])
                 near = evidence['cases'].get('near_limit')
                 if near and evidence['sampled_memory_pass'] and near['quality']['passed'] and profile(cell['run']) == recipe:
@@ -121,6 +152,7 @@ def rank(confirms, limits, qualities, reference, quality_reference):
             assert successful, 'No passing boundary retrieval and memory check for this profile'
             scores = quality(qualities.get(candidate, []), recipe)
             for (suite, mode), score in scores.items():
+                assert score['requests'] == control[suite, mode]['requests'], f'{suite}/{mode} quality requests differ'
                 assert score['passed'] >= control[suite, mode]['passed'] - QUALITY_GATES[suite][1], f'{suite}/{mode} outside quality margin'
             measures = aggregate(rows)
             index = math.prod(measures[case]['seconds'] / baseline[case]['seconds'] for case in WORKLOADS) ** (1 / len(WORKLOADS))
@@ -128,7 +160,8 @@ def rank(confirms, limits, qualities, reference, quality_reference):
                             'min_ram_bytes': min(evidence['min_ram_bytes'] for _, evidence in rows),
                             'peak_gpu_mib': max(evidence['peak_gpu_mib'] for _, evidence in rows),
                             'capacity_runs': successful, 'confirmation_runs': [evidence['run'] for _, evidence in rows],
-                            'quality': {f'{suite}/{mode}': score for (suite, mode), score in scores.items()}})
+                            'quality': {f'{suite}/{mode}': {key: value for key, value in score.items() if key != 'requests'}
+                                        for (suite, mode), score in scores.items()}})
             qualified_rows[candidate] = rows
         except (AssertionError, KeyError, OSError, ValueError) as exc:
             excluded[candidate] = str(exc) or type(exc).__name__
