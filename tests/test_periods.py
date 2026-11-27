@@ -46,3 +46,24 @@ class Periods(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root=pathlib.Path(tmp);self.fixture(root)
             with self.assertRaises(ValueError):membership(root,{'run_id':'unassigned'})
+
+    def test_explicit_period_preserves_default_and_rejects_id_reuse(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            self.fixture(root)
+            starter.start('period-002', 'Default study', root)
+            with self.assertRaises(ValueError):
+                starter.start('period-003', 'Separate study', root)
+            self.assertFalse((root / 'experiments/period-003').exists())
+
+            starter.start('period-003', 'Separate study', root, keep_active=True)
+            data = load(root / 'experiments/registry.json')
+            self.assertEqual(data['active_period'], 'period-002')
+            self.assertEqual(data['periods']['period-002']['status'], 'open')
+            self.assertEqual(data['periods']['period-003']['status'], 'open')
+            default_run = create_run('Default', 'test', root=root)
+            explicit_run = create_run('Explicit', 'test', root=root, period='period-003')
+            self.assertEqual(membership(root, validate_run(default_run)), 'period-002')
+            self.assertEqual(membership(root, validate_run(explicit_run)), 'period-003')
+            with self.assertRaises(ValueError):
+                starter.start('period-003', 'Reuse', root, keep_active=True)

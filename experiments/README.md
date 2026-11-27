@@ -4,6 +4,7 @@
 | --- | --- | --- | --- |
 | period-001 | 2026-11-01終了 | [再現手順・環境・全結果](period-001/README.md) / [比較ページ](period-001/report.html) | `period-001-2026-11-01-r1` |
 | period-002 | 主比較1,600件収集済み、レジストリopen | [完成結果](period-002/reports/completed.html) / [再現手順・モデル取得](period-002/REPRODUCE.md) | 未確定 |
+| period-006 | open | [tufa15でのQwen3.6-35B-A3B 64K配置実験](period-006/README.md) | — |
 
 `period-001/`は今回までの閉鎖記録です。`recipe/`に当時の維持管理コード・設定・手順を保存し、`models/`に固定revisionとSHA-256を持つ入手用manifestをまとめています。モデルウェイトとランタイムバイナリは含みません。
 
@@ -19,5 +20,7 @@ python -B scripts/new_run.py --period period-002 --id period-002-example --name 
 ```
 
 同じ設定を再現する場合も新期・新IDにし、前期との共通点と変更点を新期のREADMEに記録します。前期の得点を新しい推論としてコピーしません。既存結果を引用する場合は元の期・runを参照し、新規回答数と分けます。現在の`reports/comprehensive/`とその集計器は第1期専用です。
+
+既定期と並行する独立実験は `scripts/start_period.py --keep-active` で開きます。その期のrunを作るときは `scripts/new_run.py --period <period-id>` で明示します。
 
 新期を開く前に、OS・GPUドライバー・ランタイム・モデルhash・Python・採点器・データ集合・sampler・seed・思考制御・MTP・配置・KV・出力上限・API timeout・メモリ保護・負荷/電源条件を比較します。設定が同じでも速度や生成文字列の完全一致は保証しません。
