@@ -559,3 +559,11 @@ Thinking ONは同じ起動で実行した。両構成で同一のチャットリ
 | 29層／OFF | 146.650秒 | 121.390秒 | 129.826秒 | 6,849 MiB | 3.99 GiB | 8／8 |
 
 測定全体は136／131メモリサンプル。負荷中の有効なページ入力は全サンプルで0ページ/秒。キャッシュありは終了コード0で、`ubatch <= 8` のCPU処理ミスは181,255／191,182（94.81%）、GPUアップロードは13,974.98 MiBだった。共通対照の境界試験を実行し、その後に通過構成を品質比較へ進める。[30層キャッシュありのメモリ時系列](../../runs/period-006-placement-capacity-20261127-firstverified-iq3m-q8-cpu30-cache512-share95-ub512-r1/logs/memory.jsonl) / [29層キャッシュOFFのメモリ時系列](../../runs/period-006-placement-capacity-20261127-firstverified-iq3m-q8-cpu29-ub512-r1/logs/memory.jsonl)
+
+### 第1境界ブロックの完了と品質比較への入場
+
+2026-11-27 18:57:35 JSTに第1境界ブロックが完了し、共通対照を含む3構成すべてが通過した。`iq3m-q8-cpu29-off` はCPU MoE 29層、mmap、MTP OFF、expertキャッシュ0、マイクロバッチ128。補足長文試験との起動条件の一致と、他の2構成との固定長・Thinking ONリクエストの一致を照合した。1スロット65,536、本体Q8_0 K/VはCUDA0に680 MiB。[第1境界ブロック全件](../../runs/period-006-placement-capacity-20261127-firstverified/summary.json)
+
+共通対照は固定長64,512入力／768出力で3値完全一致、393.345秒、TTFT 368.166秒。Thinking ONは実入力64,452、思考と最終回答を含む実出力303、合計64,755で3値完全一致。入力キャッシュ0、HTTP 200・`stop`、思考欄を観測し、377.923秒で終わった。356メモリサンプルで最大専用VRAM 6,791 MiB、最小空きRAM 3.82 GiB。ページ入力は固定長・Thinking ONで各22件、最大0／19ページ/秒。固定長試行中に上位2構成のアーカイブを行い、コミットは18:45:14 JST。[固定長の生データ](../../runs/period-006-placement-capacity-20261127-firstverified-iq3m-q8-cpu29-off-r1-speed/raw/near_limit.json) / [Thinking ONの生データ](../../runs/period-006-placement-capacity-20261127-firstverified-iq3m-q8-cpu29-off-r1-speed/raw/near_limit_thinking.json) / [共通対照のメモリ時系列](../../runs/period-006-placement-capacity-20261127-firstverified-iq3m-q8-cpu29-off-r1/logs/memory.jsonl)
+
+3構成の境界・メモリ条件を生データから再判定し、全構成を `period-006-placement-quality-20261127-firstverified` に入場させた。最初に30層・512 MiBキャッシュ・CPUミス担当率95%・マイクロバッチ512を測る。候補ごとにQ4_K_M品質対照と同じBFCL 80問、HumanEval 20問をThinking OFF、ONで測定し、4条件の許容差を判定する。[Q4_K_M品質対照の全件結果](../../runs/period-006-placement-quality-20261127-q4-pinned/summary.json) / [採用基準](PLAN.md)
