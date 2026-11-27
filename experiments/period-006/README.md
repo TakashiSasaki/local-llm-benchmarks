@@ -714,3 +714,11 @@ IQ3_Mの総合首位は30層・キャッシュあり。次点の29層・キャ�
 | 5 | 4K → 60K → 2,048出力 → 32K | 272,740 | 420,605 | 399,187 | 39.34% |
 
 反復ブロックIDは `period-006-placement-confirmation-20261127-firstverified`。完走した15起動の生データで順位を再計算し、実行時の保存順位と一致した。[起動別の生データ](../../runs/period-006-placement-confirmation-20261127-firstverified/summary.json) / [反復への入場記録](../../runs/period-006-placement-confirmation-20261127-firstverified/configs/confirmation-admission.json) / [後続の順序変更と条件](PLAN.md)
+
+### Q4_K_M・F16 KVの64K境界と反復への入場
+
+2026-11-28 01:14:26 JST、Q4_K_M・CPU MoE 32層・`load-mode none`・マイクロバッチ128・MTP OFFが境界試験を完走した。品質対照に使ったモデルハッシュ・実行ファイル・起動引数と一致。1スロット65,536、CUDA0のF16 K/Vは1,280 MiB。固定長は64,512入力＋768出力、合計65,280を切り詰めなく処理し、3値の抽出が完全一致した。時間456.63秒、TTFT431.90秒。IQ3_M共通対照と固定長のリクエストハッシュが一致した。[境界の集計](../../runs/period-006-placement-capacity-20261127-q4-comparison-q4-f16-cpu32-pinned-r1-speed/summary.json) / [固定長の生データ](../../runs/period-006-placement-capacity-20261127-q4-comparison-q4-f16-cpu32-pinned-r1-speed/raw/near_limit.json)
+
+Thinking ONは64,452入力、303出力、合計64,755トークンで3値が完全一致した。思考欄あり、入力キャッシュ0、HTTP 200・`stop` で終了し、応答は441.87秒。IQ3_Mの共通対照と、モデル別名を除いたチャットリクエストと64,452個の入力トークンIDが一致した。[Thinking ONの生データ](../../runs/period-006-placement-capacity-20261127-q4-comparison-q4-f16-cpu32-pinned-r1-speed/raw/near_limit_thinking.json) / [起動ログ](../../runs/period-006-placement-capacity-20261127-q4-comparison-q4-f16-cpu32-pinned-r1/logs/llama-server.log)
+
+426メモリサンプルの最小空きRAMは4.90 GiB、最大専用VRAMは7,355 MiB。固定長・Thinking ONのページ入力は各26サンプル、最大835／6,706ページ/秒で、1,024ページ/秒以上の3連続は観測されなかった。先行ブロックの保存作業は固定長試行中の00:59:54〜01:02:50 JSTと重なった。事前基準を満たし、01:14:28 JSTにQ4_K_MとIQ3_M共通対照を同じ確認用4負荷で各5回、独立起動する速度測定が始まった。今回の境界データの複製と照合は、反復第1起動中の01:15:54〜01:15:58 JSTに行った。[境界ブロック](../../runs/period-006-placement-capacity-20261127-q4-comparison/summary.json) / [反復への入場記録](../../runs/period-006-placement-capacity-20261127-q4-comparison/configs/confirmation-admission.json) / [Q4_K_Mのメモリ時系列](../../runs/period-006-placement-capacity-20261127-q4-comparison-q4-f16-cpu32-pinned-r1/logs/memory.jsonl)
