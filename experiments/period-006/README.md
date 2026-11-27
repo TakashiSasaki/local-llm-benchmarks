@@ -713,4 +713,4 @@ IQ3_Mの総合首位は30層・キャッシュあり。次点の29層・キャ�
 | 4 | 32K → 4K → 2,048出力 → 60K | 256,779 | 436,565 | 414,348 | 37.03% |
 | 5 | 4K → 60K → 2,048出力 → 32K | 272,740 | 420,605 | 399,187 | 39.34% |
 
-反復ブロックIDは `period-006-placement-confirmation-20261127-firstverified`。完走した15起動の生データで順位を再計算し、実行時の保存順位と一致した。診断とMTPの追加測定、およびQ4_K_M・F16との比較は引き続き実施する。[後続の順序変更と条件](PLAN.md)
+反復ブロックIDは `period-006-placement-confirmation-20261127-firstverified`。完走した15起動の生データで順位を再計算し、実行時の保存順位と一致した。[起動別の生データ](../../runs/period-006-placement-confirmation-20261127-firstverified/summary.json) / [反復への入場記録](../../runs/period-006-placement-confirmation-20261127-firstverified/configs/confirmation-admission.json) / [後続の順序変更と条件](PLAN.md)
