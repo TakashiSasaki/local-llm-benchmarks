@@ -507,3 +507,20 @@ IQ3_M、GPU Q8_0 KV、MTP OFF、キャッシュ0、論理バッチ512、マイ�
 28層にするとモデル重み396.00 MiBが `CPU_Mapped` からCUDA0へ移り、最大専用VRAMが394 MiB増えた。60Kは4.64秒短縮し、生成速度は30.36→30.41 tok/s。生成トークン列は4,096入力で29層と一致し、ほか3負荷で分岐した。32K測定中に直前の測定の保存処理を行い、コミットは17:50:58 JST。150メモリサンプルで負荷中のページ入力は32K有効7件・最大3ページ/秒、60K有効11件・最大0ページ/秒。[28層の速度と生データ](../../runs/period-006-placement-longscreen-20261127-microbatch-iq3m-q8-cpu28-ub256-r1-speed/summary.json) / [28層の起動ログ](../../runs/period-006-placement-longscreen-20261127-microbatch-iq3m-q8-cpu28-ub256-r1/logs/llama-server.log)
 
 29層のピン留めではホスト重み10,636.40 MiBが `CPU_Mapped` から `CUDA_Host` に移り、GPUのモデル重みと最大専用VRAMは一致した。60Kは22.14秒短縮し、prefillは306.11→343.62 tok/s、生成は30.36→31.19 tok/s。生成トークン列は4負荷すべてでmmapと一致。長文試験の起動は4.74→14.81秒で、リクエスト時間とは別計測。ピン留めの142メモリサンプルで負荷中のページ入力は32K有効5件・最大0ページ/秒、60K有効11件・最大319ページ/秒。[ピン留めの速度と生データ](../../runs/period-006-placement-longscreen-20261127-microbatch-iq3m-q8-cpu29-none-ub256-r1-speed/summary.json) / [ピン留めの起動ログ](../../runs/period-006-placement-longscreen-20261127-microbatch-iq3m-q8-cpu29-none-ub256-r1/logs/llama-server.log) / [メモリ時系列](../../runs/period-006-placement-longscreen-20261127-microbatch-iq3m-q8-cpu29-none-ub256-r1/logs/memory.jsonl)
+
+### CPU MoE 30層、expertキャッシュとマイクロバッチの組み合わせ
+
+IQ3_M、mmap、GPU Q8_0 KV、MTP OFF、論理バッチ512。CPU MoE 30層・マイクロバッチ256のまま、expertキャッシュをOFFから512 MiB・CPUミス担当率95%に変更し、その構成でマイクロバッチ512も測定した。初期・長文を結合し、同一構成の起動条件と4負荷のリクエストハッシュ、実入出力数を照合した。以下は各条件・負荷1回。時間は秒、専用VRAMはMiB、空きRAMはGiB。指数は補足行列内の `iq3m-q8-cpu29-off` に対する4負荷の時間比の幾何平均。
+
+| 設定 | 4,096／256 | 32,768／256 | 61,440／256 | 128／2,048 | 遅延指数 | 長文の最大VRAM | 長文の最小空きRAM |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 30層・キャッシュOFF・256 | 20.569 | 115.861 | 213.822 | 57.445 | 0.7167 | 6,471 | 4.33 |
+| 30層・キャッシュ95%・256 | 23.146 | 131.621 | 230.901 | 49.059 | 0.7468 | 7,005 | 4.31 |
+| 30層・キャッシュ95%・512 | 14.772 | 69.840 | 126.965 | 48.379 | 0.4889 | 7,057 | 4.22 |
+| 29層・キャッシュOFF・512 | 15.399 | 67.302 | 121.988 | 55.963 | 0.5025 | 6,849 | 3.85 |
+
+30層・256のキャッシュOFF→95%では、2,048出力の総時間は8.39秒短縮した。60Kは総時間が17.08秒延び、TTFTは205.35→223.25秒、prefillは299.25→275.27 tok/s、生成は30.12→33.34 tok/s。キャッシュ95%のまま256→512にすると、60Kのprefillは275.27→515.49 tok/s、生成は33.34→32.97 tok/s。30層の3構成の生成トークン列は4負荷すべてで互いに異なった。256・キャッシュOFFの32K測定中に直前の結果の保存処理を行い、コミットは18:02:35 JST。[30層キャッシュOFFの生データ](../../runs/period-006-placement-longscreen-20261127-microbatch-iq3m-q8-cpu30-off-ub256-r1-speed/summary.json) / [256・キャッシュ95%の生データ](../../runs/period-006-placement-longscreen-20261127-microbatch-iq3m-q8-cpu30-cache512-share95-ub256-r1-speed/summary.json) / [512・キャッシュ95%の生データ](../../runs/period-006-placement-longscreen-20261127-microbatch-iq3m-q8-cpu30-cache512-share95-ub512-r1-speed/summary.json)
+
+キャッシュの実割当は両マイクロバッチでCUDA0に511.24 MiB、ホスト側対象expertは10,758 MiB。終了コード0の統計で、`ubatch <= 8` のCPU処理ミスは256で88,162／93,193（94.60%）、512で90,614／95,766（94.62%）。ヒット率は33.36→31.52%、GPUアップロードは7,082.11→7,246.59 MiB、大きいバッチのGPU内コピーは138,299.39→73,336.31 MiB。512では95回のメモリ観測で基準を満たし、ページ入力は32K有効4件・60K有効7件で最大0ページ/秒。256のページ入力の最大は32Kで7ページ/秒、60Kで922ページ/秒だった。[256の終了時統計](../../runs/period-006-placement-longscreen-20261127-microbatch-iq3m-q8-cpu30-cache512-share95-ub256-r1/logs/llama-server.log) / [512の終了時統計](../../runs/period-006-placement-longscreen-20261127-microbatch-iq3m-q8-cpu30-cache512-share95-ub512-r1/logs/llama-server.log) / [512のメモリ時系列](../../runs/period-006-placement-longscreen-20261127-microbatch-iq3m-q8-cpu30-cache512-share95-ub512-r1/logs/memory.jsonl)
+
+マイクロバッチ512の2構成では、30層キャッシュ構成が4,096入力と2,048出力、29層キャッシュOFFが32Kと60Kで速かった。30層キャッシュ構成の指数は29層キャッシュOFFより2.72%小さい。両構成の差にはexpertの配置層数も含まれる。品質・境界を満たす候補で反復し、既定の同等判定とメモリ余裕を適用する。[29層キャッシュOFFの生データ](../../runs/period-006-placement-longscreen-20261127-microbatch-iq3m-q8-cpu29-ub512-r1-speed/summary.json) / [採用基準](PLAN.md)
