@@ -194,3 +194,21 @@ IQ3_M、mmap、GPU Q8_0 KV、MTP ON、expertキャッシュ0、マイクロバ�
 | 61,440／256 | 360.315 s | 371.475 s | 351.935 s | 362.751 s | 152／307 |
 
 30層の264サンプルでは最大専用VRAM 7,517 MiB（29層より330 MiB減）、最小空きRAM 2.60 GiB（29層は2.54 GiB）。起動ログで両条件とも本体Q8_0 KV 680 MiBと草案F16 KV 128 MiBがCUDA0上にあり、CUDA0のモデルバッファは6,320.57→5,990.57 MiB。32Kでは出力トークン列が分岐し、60Kでは一致した。30層のページ入力は32Kで有効11件・最大26ページ/秒、60Kで21件・最大0ページ/秒。60Kの総時間は11.16秒延び、うち最初のトークンまでの差が10.82秒だった。[30層の速度と生データ](../../runs/period-006-placement-longscreen-20261127-a-iq3m-q8-cpu30-on-r1-speed/summary.json) / [30層のメモリ時系列](../../runs/period-006-placement-longscreen-20261127-a-iq3m-q8-cpu30-on-r1/logs/memory.jsonl)
+
+### 長文でのホスト重みの読み込み方式
+
+IQ3_M、CPU MoE 29層、GPU Q8_0 KV、MTP OFF、expertキャッシュ0、マイクロバッチ128。`mmap` と `--load-mode none` の各1回で、両負荷のリクエストハッシュと応答トークン列のハッシュがそれぞれ一致した。GPUのモデルバッファ5,464.21 MiBとKV 680 MiBも一致し、ホストのモデルバッファ10,636.40 MiBは `CPU_Mapped` からピン留めされた `CUDA_Host` に変わった。
+
+| 測定値 | `mmap` | `none` |
+|---|---:|---:|
+| 起動からAPI準備まで | 4.815 s | 15.783 s |
+| 32,768入力／256出力 | 189.487 s | 169.460 s |
+| 61,440入力／256出力 | 357.881 s | 318.648 s |
+| 61,440入力のprefill | 175.77 tok/s | 198.01 tok/s |
+| 61,440入力後の生成 | 30.83 tok/s | 30.67 tok/s |
+| 最小空き物理RAM | 3.55 GiB | 8.71 GiB |
+| 最大プロセスプライベート | 7.97 GiB | 18.35 GiB |
+| 最大プロセスワーキングセット | 16.17 GiB | 11.22 GiB |
+| 最大専用VRAM | 6,791 MiB | 6,791 MiB |
+
+60K入力の総時間は39.23秒（11.0%）短縮し、最初のトークンまでは349.60→310.33秒だった。起動時間は10.97秒増えた。`none` の234メモリサンプルのうち、32Kと60Kのリクエスト内で有効なページ入力サンプルは9件と19件、最大8,498と196ページ/秒。両条件とも同一リクエスト内で1,024ページ/秒以上が3回連続する事象は観測されなかった。WindowsのファイルキャッシュはOS管理。起動時間と空きRAMの比較はこの2試行の観測値。[noneの速度と生データ](../../runs/period-006-placement-longscreen-20261127-a-iq3m-q8-cpu29-none-r1-speed/summary.json) / [起動ログ](../../runs/period-006-placement-longscreen-20261127-a-iq3m-q8-cpu29-none-r1/logs/llama-server.log) / [メモリ時系列](../../runs/period-006-placement-longscreen-20261127-a-iq3m-q8-cpu29-none-r1/logs/memory.jsonl)
