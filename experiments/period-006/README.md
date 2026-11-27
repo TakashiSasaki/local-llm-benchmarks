@@ -96,3 +96,21 @@ IQ3_M、CPU MoE 29層、mmap、expertキャッシュ0。4,096入力／256出力�
 - [マイクロバッチ256の速度](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu29-ub256-r1-speed/summary.json) / [起動ログ](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cpu29-ub256-r1/logs/llama-server.log)
 - [F16/F16の速度](../../runs/period-006-placement-triage-20261127-a-iq3m-f16-cpu29-r1-speed/summary.json) / [起動ログ](../../runs/period-006-placement-triage-20261127-a-iq3m-f16-cpu29-r1/logs/llama-server.log)
 - [Q8_0/Q4_0・MTP ONの速度](../../runs/period-006-placement-triage-20261127-a-iq3m-q4v-cpu29-on-r1-speed/summary.json) / [起動ログ](../../runs/period-006-placement-triage-20261127-a-iq3m-q4v-cpu29-on-r1/logs/llama-server.log)
+
+### CPU KVとexpertキャッシュ256 MiB
+
+IQ3_M、CPU MoE 29層、mmap、MTP OFF、マイクロバッチ128。各条件1回。4構成で短文と長い生成のリクエストハッシュと実入出力数が一致した。
+
+| 本体KV | expertキャッシュ指定 | 4,096入力／256出力 | 128入力／2,048出力 | 長い生成のdecode | 最小空きRAM | 最大専用VRAM |
+|---|---:|---:|---:|---:|---:|---:|
+| GPU F16/F16 | 0 MiB | 29.253 s | 57.603 s | 35.99 tok/s | 3.01 GiB | 7,389 MiB |
+| CPU F16/F16 | 0 MiB | 39.869 s | 106.165 s | 19.43 tok/s | 2.32 GiB | 6,017 MiB |
+| GPU Q8_0/Q8_0 | 0 MiB | 29.188 s | 55.666 s | 37.26 tok/s | 3.65 GiB | 6,791 MiB |
+| GPU Q8_0/Q8_0 | 256 MiB | 32.711 s | 73.473 s | 28.14 tok/s | 3.52 GiB | 7,071 MiB |
+
+CPU配置の試行では `--no-kv-offload` により、F16 KV 1,280 MiBと再帰状態62.81 MiBの割当先がCPUに移った。GPU作業領域は374から333 MiBに下がった。固定ビルドの実装では、該当するAttention演算のKV保持から出力までをCPUへ割り当てる。VRAMピークは1,372 MiB低下、4,096入力のprefillは184.52から163.09 tok/s、長い生成の総時間は84.3%増。CPU KVは速度とVRAMの交換条件が大きい候補として長文も測る。[Attentionグラフの割当](https://github.com/ggml-org/llama.cpp/blob/532d67426bb874f06a8acc6959af81b34206f7f9/src/llama-graph.cpp#L3021-L3024)
+
+キャッシュ256 MiB指定では、10,428 MiBのホスト側expertに対してCUDA0に254.20 MiBを確保した。起動ログでミスのCPU担当率0%を確認。短文は3.52秒、長い生成は17.81秒延びた。この試行の終了方式で取得できたのは起動時の割当まで。長文試験では正常終了時の実ヒット、実ミス、CPU処理数と転送量も残す。現在の速度差は、この構成と入力に対する観測。
+
+- [CPU KVの速度](../../runs/period-006-placement-triage-20261127-a-iq3m-f16-cpu-kv-r1-speed/summary.json) / [CPU割当の起動ログ](../../runs/period-006-placement-triage-20261127-a-iq3m-f16-cpu-kv-r1/logs/llama-server.log)
+- [キャッシュ256 MiBの速度](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cache256-r1-speed/summary.json) / [キャッシュ割当の起動ログ](../../runs/period-006-placement-triage-20261127-a-iq3m-q8-cache256-r1/logs/llama-server.log)
