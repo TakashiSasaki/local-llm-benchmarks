@@ -51,10 +51,12 @@ class PlacementEvidence(unittest.TestCase):
         startup = 'I impl: CUDA0 MoE cache size = 254.20 MiB for 10428.00 MiB of host experts, 50% of the misses on the CPU'
         shutdown = 'I llama_moe_cache: ubatch  > 8: hits = 8, misses = 12 (6 on the CPU), hit rate = 40.00%, uploaded = 9.25 MiB'
         self.assertEqual(verifier.moe_cache_evidence(startup)['shutdown_counters'], [])
-        result = verifier.moe_cache_evidence(startup + '\n' + shutdown)
+        copies = 'I llama_moe_cache: large batches: 330849 experts copied from the cache, 154516.83 MiB'
+        result = verifier.moe_cache_evidence('\n'.join((startup, shutdown, copies)))
         self.assertEqual(result['allocations'][0]['mib'], 254.2)
         self.assertEqual(result['allocations'][0]['configured_cpu_share_percent'], 50)
         self.assertEqual(result['shutdown_counters'][0]['misses_on_cpu'], 6)
+        self.assertEqual(result['large_batch_copies'], [{'expert_copies': 330849, 'mib': 154516.83}])
         with self.assertRaises(AssertionError):
             verifier.moe_cache_evidence(shutdown.replace('(6 on', '(13 on'))
 

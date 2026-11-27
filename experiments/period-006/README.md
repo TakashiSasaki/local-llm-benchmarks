@@ -275,3 +275,16 @@ IQ3_M、CPU MoE 29層、mmap、MTP OFF、expertキャッシュ0、マイクロ�
 両配置とも65,536セル・F16 KV 1,280 MiBと再帰状態62.81 MiB。CPU配置は最大専用VRAMが7,389→6,017 MiB（1,372 MiB減）、最小空きRAMは3.64→2.25 GiB。60Kでは総時間が80.81秒（22.8%）延び、最初のトークンまでは345.83→395.39秒だった。CPU配置の309メモリサンプルのうち、負荷中のページ入力は32Kで13件・最大0ページ/秒、60Kで25件・最大3ページ/秒。CPU配置は長文でもメモリ基準を満たして完走した。[CPU KVの長文実測](../../runs/period-006-placement-longscreen-20261127-a-iq3m-f16-cpu-kv-r1-speed/summary.json) / [起動ログ](../../runs/period-006-placement-longscreen-20261127-a-iq3m-f16-cpu-kv-r1/logs/llama-server.log) / [メモリ時系列](../../runs/period-006-placement-longscreen-20261127-a-iq3m-f16-cpu-kv-r1/logs/memory.jsonl)
 
 64K境界検証の第1ブロック `20261127-firstverified` を予約した。演算配置の診断終了後に、元の実験とマイクロバッチ補足実験の完了済みデータから優先候補を選び、順に固定長とThinking ONの境界条件を測る。選定根拠と後続構成はブロックのマニフェストに保存する。[境界検証の手順](PLAN.md)
+
+### expertキャッシュ256 MiBの長文比較と実ヒット統計
+
+IQ3_M、CPU MoE 29層、mmap、GPU Q8_0 KV、MTP OFF、マイクロバッチ128。キャッシュのみ0→256 MiB指定。長文の各負荷1回で同一リクエストを照合し、それぞれ256出力を確認。出力トークン列は条件間で分岐した。
+
+| 入力／出力 | キャッシュOFF総時間 | 256 MiB総時間 | OFF生成 | 256 MiB生成 |
+|---|---:|---:|---:|---:|
+| 32,768／256 | 189.487 s | 194.315 s | 30.69 tok/s | 24.99 tok/s |
+| 61,440／256 | 357.881 s | 379.262 s | 30.83 tok/s | 23.75 tok/s |
+
+ホスト側expert 10,428 MiBに対し、CUDA0に254.20 MiBを確保。最大専用VRAMは6,791→7,071 MiB、キャッシュ試行の最小空きRAMは3.47 GiB。負荷中の有効ページ入力は32Kで11件・最大0ページ/秒、60Kで22件・最大3ページ/秒。
+
+`CTRL_BREAK_EVENT` で正常終了し、b12751の実ヒット統計を収録できた。マイクロバッチ8以下でヒット32,774回、ミス102,412回（CPUで計算したミス0回）、ヒット率24.24%、アップロード144,263.11 MiB。大きいバッチでは、キャッシュからのexpertコピー330,849回、154,516.83 MiBが別カウンターに出た。いずれも予熱を含む試行全体の累計。生成の速度差とカウンターはこのキャッシュ容量・CPU担当率設定での観測。次の512 MiB各条件でCPU計算との交換条件を測る。[速度と生データ](../../runs/period-006-placement-longscreen-20261127-a-iq3m-q8-cache256-r1-speed/summary.json) / [終了時統計ログ](../../runs/period-006-placement-longscreen-20261127-a-iq3m-q8-cache256-r1/logs/llama-server.log) / [終了記録](../../runs/period-006-placement-longscreen-20261127-a-iq3m-q8-cache256-r1/configs/cleanup.json)

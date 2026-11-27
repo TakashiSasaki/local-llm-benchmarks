@@ -16,6 +16,7 @@ SAMPLER = {'temperature': 0, 'top_k': 0, 'top_p': 1, 'min_p': 0, 'repeat_penalty
            'seed': 42, 'ignore_eos': True, 'stream': True}
 CACHE_ALLOC = re.compile(r'(\w+) MoE cache size =\s*([\d.]+) MiB for ([\d.]+) MiB of host experts, ([\d.]+)% of the misses on the CPU')
 CACHE_STATS = re.compile(r'llama_moe_cache: ubatch\s+(<=|>)\s+8: hits = (\d+), misses = (\d+) \((\d+) on the CPU\), hit rate = ([\d.]+)%, uploaded = ([\d.]+) MiB')
+CACHE_COPY = re.compile(r'llama_moe_cache: large batches: (\d+) experts copied from the cache, ([\d.]+) MiB')
 KV_BUFFER = re.compile(r'llama_kv_cache:\s+(\w+) KV buffer size =\s*([\d.]+) MiB')
 KV_TYPES = re.compile(r'llama_kv_cache: size =\s*[\d.]+ MiB \(\s*(\d+) cells,.*\), K \(([^)]+)\):.*V \(([^)]+)\):')
 
@@ -64,7 +65,8 @@ def moe_cache_evidence(log):
         assert abs(float(hit_rate) - 100 * hits / (hits + misses)) <= 0.006
         counts.append({'ubatch': op + '8', 'hits': hits, 'misses': misses, 'misses_on_cpu': cpu_misses,
                        'hit_percent': float(hit_rate), 'uploaded_mib': float(uploaded)})
-    return {'allocations': allocations, 'shutdown_counters': counts}
+    copies = [{'expert_copies': int(experts), 'mib': float(size)} for experts, size in CACHE_COPY.findall(log)]
+    return {'allocations': allocations, 'shutdown_counters': counts, 'large_batch_copies': copies}
 
 
 def paging_evidence(memory, windows):
