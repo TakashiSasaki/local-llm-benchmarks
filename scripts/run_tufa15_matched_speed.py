@@ -18,7 +18,7 @@ import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
 from local_llm_benchmarks import memory_windows as memory
-from local_llm_benchmarks.study import ROOT, create_run, load, now, save, sha, snapshot_sources
+from local_llm_benchmarks.study import ROOT, create_run, load, now, resolve_run, save, sha, snapshot_sources, validate_run
 from run_mtp_study import stop_owned_server
 
 sys.path.insert(0, str(ROOT / "benchmarks"))
@@ -287,6 +287,20 @@ def run(args):
             if case["output"] != output or case["text_sha256"] != text_hash(case["text"]):
                 raise ValueError("Frozen fixture differs from the declared case")
     order = queue(matrix, blueprint, args.id, preflight)
+    if args.repair_from:
+        if preflight:
+            raise ValueError("Only timed blocks can be repeated")
+        source = resolve_run(args.repair_from)
+        recorded = validate_run(source)
+        source_summary = load(source / "summary.json")
+        if (recorded["status"], recorded["config"]["phase"]) != ("complete", "confirmation"):
+            raise ValueError("The previous timing block must be terminal")
+        if recorded["config"]["fixture_sha256"] != sha(fixture_path) or recorded["config"]["matrix_sha256"] != sha(MATRIX):
+            raise ValueError("The prior timing block used different inputs or configuration")
+        repeats = {cell["repeat"] for cell in source_summary["cells"] if cell["status"] != "complete"}
+        if not repeats:
+            raise ValueError("No incomplete rounds in the source")
+        order = [cell for cell in order if cell["repeat"] in repeats]
     if args.only:
         if not preflight:
             raise ValueError("A specified profile is supported for preflight only")
@@ -309,7 +323,8 @@ def run(args):
                         config={"phase": args.phase, "matrix_sha256": sha(MATRIX),
                                 "blueprint_sha256": sha(ROOT / matrix["input_design"]),
                                 "fixture_sha256": sha(fixture_path) if fixture else None,
-                                "previous_calibrations": args.calibration, "order": order})
+                                "previous_calibrations": args.calibration, "repair_from": args.repair_from,
+                                "order": order})
     snapshot_sources(parent)
     save(parent / "configs/matrix.json", matrix)
     save(parent / "configs/environment.json", environment())
@@ -360,6 +375,7 @@ if __name__ == "__main__":
     parser.add_argument("phase", choices=("preflight", "confirmation"))
     parser.add_argument("--id", required=True)
     parser.add_argument("--pins")
+    parser.add_argument("--repair-from", help="Repeat entire incomplete rounds of the terminal timing block")
     parser.add_argument("--only", action="append")
     parser.add_argument("--calibration", action="append", default=[], metavar="FAMILY=RUN_ID")
     args = parser.parse_args()

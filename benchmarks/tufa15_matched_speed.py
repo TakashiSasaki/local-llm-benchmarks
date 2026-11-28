@@ -126,9 +126,13 @@ def verify_trace(raw):
         raise ValueError(f"Invalid prompt/output/cache counts: {times}")
     if prompt_n + output_n > 65536:
         raise ValueError("Request exceeded the shared 64K workload budget")
+    if (final["tokens_predicted"], final["tokens_evaluated"]) != (output_n, prompt_n):
+        raise ValueError("Terminal token counters disagree with the engine timings")
+    # Partial UTF-8 can suppress an SSE token event. Use both engine counts
+    # for generated work and retain the stream IDs for the transport audit.
     token_count = sum(len(event.get("tokens") or []) for event in events)
-    if token_count != output_n:
-        raise ValueError(f"Expected {output_n} streamed token IDs, got {token_count}")
+    if not 0 < token_count <= output_n:
+        raise ValueError(f"Invalid streamed token ID count: {token_count}")
     settings = final["generation_settings"]
     for key in ("temperature", "top_k", "top_p", "min_p", "repeat_penalty", "seed", "ignore_eos", "stream"):
         if settings[key] != request[key]:

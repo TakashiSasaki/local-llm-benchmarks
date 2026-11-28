@@ -87,6 +87,7 @@ def read_cell(cell, fixture, matrix, source_run):
         vals = row["timings"]
         assert vals["prompt_per_second"] > 0 and vals["predicted_per_second"] > 0
         row.update(prefill_tok_s=vals["prompt_per_second"], decode_tok_s=vals["predicted_per_second"],
+                   streamed_output_ids=sum(len(event.get("tokens") or []) for event in raw["events"]),
                    resource=resources(used_samples, used_pages))
         rows[name] = row
     draft = sum(row["timings"].get("draft_n", 0) for row in rows.values())
@@ -117,29 +118,73 @@ def compare_pair(a, b, rows, fixture):
     return output
 
 
-def summarize(run_id):
+def read_block(run_id, matrix_hash, fixture_hash):
     parent = resolve_run(run_id)
     manifest = validate_run(parent)
-    assert manifest["status"] == "complete" and manifest["config"]["phase"] == "confirmation"
     config = manifest["config"]
-    block = load(parent / "summary.json")
-    assert block["phase"] == "confirmation" and block["outcome"] == "passed"
-    matrix = load(parent / "configs/matrix.json")
-    assert config["matrix_sha256"] == sha(PERIOD / "configs/matrix.json")
-    assert config["fixture_sha256"] == sha(parent / "configs/fixture.json") == sha(ROOT / matrix["frozen_fixture"])
-    fixture = load(parent / "configs/fixture.json")
-    assert len(block["cells"]) == 25 and len(set(block["child_runs"])) == 25
-    expected = config["order"]
-    conditions = list(matrix["conditions"])
-    rows = {name: [] for name in conditions}
-    for index, (cell, planned) in enumerate(zip(block["cells"], expected, strict=True)):
+    assert manifest["status"] == "complete" and config["phase"] == "confirmation"
+    assert config["matrix_sha256"] == matrix_hash
+    assert config["fixture_sha256"] == fixture_hash == sha(parent / "configs/fixture.json")
+    summary = load(parent / "summary.json")
+    assert summary["phase"] == "confirmation"
+    assert all(cell["status"] in {"complete", "failed"} for cell in summary["cells"])
+    assert set(summary["child_runs"]) == {cell["run"] for cell in summary["cells"]}
+    rounds = {}
+    for cell, planned in zip(summary["cells"], config["order"], strict=True):
         for key in ("condition", "repeat", "cases", "run"):
             assert cell[key] == planned[key]
-        assert cell["repeat"] == index // len(conditions) + 1
-        enriched = {**cell, "position": index % len(conditions) + 1}
-        rows[cell["condition"]].append(read_cell(enriched, fixture, matrix, run_id))
+        rounds.setdefault(cell["repeat"], []).append(cell)
+    assert (summary["outcome"] == "passed") == all(c["status"] == "complete" for c in summary["cells"])
+    return config, rounds
+
+
+def summarize(run_id, repair_runs=()):
+    parent = resolve_run(run_id)
+    matrix = load(parent / "configs/matrix.json")
+    assert matrix == load(PERIOD / "configs/matrix.json")
+    matrix_hash = sha(PERIOD / "configs/matrix.json")
+    fixture_hash = sha(ROOT / matrix["frozen_fixture"])
+    fixture = load(parent / "configs/fixture.json")
+    original_config, original = read_block(run_id, matrix_hash, fixture_hash)
+    assert not original_config.get("repair_from") and list(original) == [1, 2, 3, 4, 5]
+    conditions = set(matrix["conditions"])
+    blocks = {run_id: original}
+    selections = {}
+    incomplete = []
+
+    for block_id in (run_id, *repair_runs):
+        if block_id != run_id:
+            assert block_id not in blocks
+            repaired_config, rounds = read_block(block_id, matrix_hash, fixture_hash)
+            repaired = blocks[repaired_config["repair_from"]]
+            assert set(rounds) == {rep for rep, group in repaired.items()
+                                   if any(row["status"] != "complete" for row in group)}
+            blocks[block_id] = rounds
+        for repeat, group in blocks[block_id].items():
+            assert len(group) == len(conditions) and {row["condition"] for row in group} == conditions
+            assert [(r["condition"], r["cases"]) for r in group] == [
+                (r["condition"], r["cases"]) for r in original[repeat]]
+            failed = [row for row in group if row["status"] != "complete"]
+            if not failed:
+                assert repeat not in selections, "A successful round already exists"
+                selections[repeat] = block_id
+            else:
+                failures = []
+                for row in failed:
+                    evidence = resolve_run(row["run"])
+                    assert validate_run(evidence)["status"] == "failed"
+                    assert load(evidence / "configs/cleanup.json")["server_stopped"]
+                    failures.append({"run": row["run"], "reason": load(evidence / "summary.json")["reason"]})
+                incomplete.append({"source": block_id, "repeat": repeat, "failures": failures})
+
+    assert set(selections) == set(original), "A valid five-condition round is missing"
+    rows = {name: [] for name in matrix["conditions"]}
+    for repeat in sorted(selections):
+        selected = selections[repeat]
+        for index, cell in enumerate(blocks[selected][repeat]):
+            enriched = {**cell, "position": index + 1}
+            rows[cell["condition"]].append(read_cell(enriched, fixture, matrix, selected))
     assert len({(r["pid"], r["started_at"]) for cs in rows.values() for r in cs}) == 25
-    assert set(block["child_runs"]) == {r["run"] for cs in rows.values() for r in cs}
     per_condition = {}
     for condition, trials in rows.items():
         assert len(trials) == 5
@@ -169,8 +214,17 @@ def summarize(run_id):
         assert all(rows[a][0]["cases"][case]["prompt_sha256"] == rows[b][0]["cases"][case]["prompt_sha256"]
                    for case in fixture["cases"])
     pairs = (*itertools.combinations(PRIMARY, 2), *itertools.combinations(OPERATING, 2), *CAPACITY_PAIRS)
-    return {"source": run_id, "repeats_per_condition": 5, "independent_launches": 25, "measured_requests": 100,
-            "fixture_sha256": config["fixture_sha256"], "cases": list(fixture["cases"]),
+    mismatches = [{"run": t["run"], "case": name, "generated": row["output"],
+                   "streamed_output_ids": row["streamed_output_ids"]}
+                  for trials in rows.values() for t in trials for name, row in t["cases"].items()
+                  if row["output"] != row["streamed_output_ids"]]
+    attempts = sum(len(group) for block in blocks.values() for group in block.values())
+    return {"source": run_id, "repair_runs": list(repair_runs), "selected_source_by_repeat": {
+                str(repeat): selections[repeat] for repeat in sorted(selections)},
+            "incomplete_rounds": incomplete, "attempted_launches": attempts,
+            "stream_id_count_differences": mismatches,
+            "repeats_per_condition": 5, "independent_launches": 25, "measured_requests": 100,
+            "fixture_sha256": fixture_hash, "cases": list(fixture["cases"]),
             "profiles": per_condition,
             "paired_comparisons": [compare_pair(a, b, rows, fixture) for a, b in pairs]}
 
@@ -178,11 +232,12 @@ def summarize(run_id):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run")
+    parser.add_argument("--repair", action="append", default=[], help="Repeat for each timing repair block")
     target = parser.add_mutually_exclusive_group()
     target.add_argument("--report", type=pathlib.Path, help="Write full regenerated JSON")
     target.add_argument("--verify-report", type=pathlib.Path, help="Check full regenerated JSON against an archive")
     args = parser.parse_args()
-    result = summarize(args.run)
+    result = summarize(args.run, args.repair)
     if args.report:
         save(args.report, result)
     if args.verify_report:
