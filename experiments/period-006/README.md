@@ -836,3 +836,14 @@ Thinking OFFは先行30層と全80問の合否が一致し、共に正答した7
 `parallel_26` は406入力・64,000出力、1,853.16秒、最終回答とツール呼び出しなしで上限に達した。キャッシュあり28層でも同じ設問が上限に達している。一方、27層は `multiple_108` に12.13秒（403出力、1呼び出し）、`parallel_163` に31.69秒（1,168出力、3呼び出し）で正答した。モデル別名を除くリクエストは対照と一致し、問題別の生応答を固定の採点器で再確認した。[parallel_26の生データ](../../runs/period-006-placement-quality-20261128-ub512-followup-iq3m-q8-cpu27-ub512-r1-bfcl-on/raw/parallel_26.json) / [multiple_108の生データ](../../runs/period-006-placement-quality-20261128-ub512-followup-iq3m-q8-cpu27-ub512-r1-bfcl-on/raw/multiple_108.json) / [parallel_163の生データ](../../runs/period-006-placement-quality-20261128-ub512-followup-iq3m-q8-cpu27-ub512-r1-bfcl-on/raw/parallel_163.json)
 
 27層の品質データの複製・照合は10:04:14〜10:04:23 JSTで、次のキャッシュあり29層の品質起動と重なった。
+
+
+#### キャッシュあり29層の品質4条件が完了
+
+2026-11-28 10:54:30 JST、IQ3_M・CPU MoE 29層・mmap・512 MiBキャッシュ・CPUミス担当率95%を正常終了した。BFCL Thinking OFF／ONは73／80、71／80。HumanEval OFF／ONは19／20、19／20。Q4_K_M・F16対照との差は順に−1、−1、+1、0で、4条件すべて採用基準を通過した。境界試験と同じモデル・実行ファイル・起動引数であることと、Q4_K_M対照と同じ200件のリクエストを照合した。全4条件で出力上限到達と最終出力の欠落は0件。1,393メモリサンプルで最小空きRAM4.27 GiB、最大専用VRAM 7,419 MiB。保護停止なし。HumanEvalの不合格はOFFが `HumanEval/62`、ONが `HumanEval/151`。[4条件の結果](../../runs/period-006-placement-quality-20261128-ub512-followup-iq3m-q8-cpu29-cache512-share95-ub512-r1/summary.json) / [メモリ時系列](../../runs/period-006-placement-quality-20261128-ub512-followup-iq3m-q8-cpu29-cache512-share95-ub512-r1/logs/memory.jsonl)
+
+同じ512 MiB・95%キャッシュの先行30層とのBFCL比較では、Thinking OFFを共に正答した71問で対応時間比の中央値が0.971。29層だけが `irrelevance_26` と `irrelevance_188` に正答した。Thinking ONは共に正答70問、共に不正解9問、29層だけ正答1問。共に正答した70問の時間比中央値は0.983。全80問の時間は29層が1,352.49秒、30層が3,122.45秒。各構成1起動の観測。[29層の問題別採点](../../runs/period-006-placement-quality-20261128-ub512-followup-iq3m-q8-cpu29-cache512-share95-ub512-r1-bfcl-on/summaries/bfcl-cases.json) / [30層の問題別採点](../../runs/period-006-placement-quality-20261127-firstverified-iq3m-q8-cpu30-cache512-share95-ub512-r1-bfcl-on/summaries/bfcl-cases.json)
+
+29層だけが正答した `multiple_108` は559入力、429出力、1呼び出し、12.36秒。30層は同リクエストで64,000出力に達して1,805.12秒だった。両構成から同じ1問を除いた79問の合計は29層が1,340.13秒、30層が1,317.32秒。先行のキャッシュあり28層で上限に達した `parallel_26` は38.58秒で自然終了して不合格、`parallel_163` は32.43秒で正答した。入力を照合し、各生応答を固定採点器で再確認した。[multiple_108の生データ](../../runs/period-006-placement-quality-20261128-ub512-followup-iq3m-q8-cpu29-cache512-share95-ub512-r1-bfcl-on/raw/multiple_108.json) / [parallel_26の生データ](../../runs/period-006-placement-quality-20261128-ub512-followup-iq3m-q8-cpu29-cache512-share95-ub512-r1-bfcl-on/raw/parallel_26.json) / [parallel_163の生データ](../../runs/period-006-placement-quality-20261128-ub512-followup-iq3m-q8-cpu29-cache512-share95-ub512-r1-bfcl-on/raw/parallel_163.json)
+
+キャッシュあり29層の品質データの複製・照合は10:56:04〜10:56:13 JSTで、次のキャッシュなし28層の品質起動と重なった。
