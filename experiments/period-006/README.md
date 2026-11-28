@@ -847,3 +847,22 @@ Thinking OFFは先行30層と全80問の合否が一致し、共に正答した7
 29層だけが正答した `multiple_108` は559入力、429出力、1呼び出し、12.36秒。30層は同リクエストで64,000出力に達して1,805.12秒だった。両構成から同じ1問を除いた79問の合計は29層が1,340.13秒、30層が1,317.32秒。先行のキャッシュあり28層で上限に達した `parallel_26` は38.58秒で自然終了して不合格、`parallel_163` は32.43秒で正答した。入力を照合し、各生応答を固定採点器で再確認した。[multiple_108の生データ](../../runs/period-006-placement-quality-20261128-ub512-followup-iq3m-q8-cpu29-cache512-share95-ub512-r1-bfcl-on/raw/multiple_108.json) / [parallel_26の生データ](../../runs/period-006-placement-quality-20261128-ub512-followup-iq3m-q8-cpu29-cache512-share95-ub512-r1-bfcl-on/raw/parallel_26.json) / [parallel_163の生データ](../../runs/period-006-placement-quality-20261128-ub512-followup-iq3m-q8-cpu29-cache512-share95-ub512-r1-bfcl-on/raw/parallel_163.json)
 
 キャッシュあり29層の品質データの複製・照合は10:56:04〜10:56:13 JSTで、次のキャッシュなし28層の品質起動と重なった。
+
+
+#### キャッシュなし28層の品質4条件が完了
+
+2026-11-28 11:49:43 JST、IQ3_M・CPU MoE 28層・mmap・キャッシュなしを正常終了した。BFCL Thinking OFF／ONは71／80、71／80。HumanEval OFF／ONは19／20、19／20。Q4_K_M・F16対照との差は順に−3、−1、+1、0で、4条件すべて採用基準を通過した。境界試験と同じモデル・実行ファイル・プロファイルで、対照と同じ200件のリクエストを照合した。全条件で出力上限到達、最終出力の欠落、保護停止は0件。品質全体の1,491メモリサンプルで、最小空きRAM4.14 GiB、最大専用VRAM 7,257 MiB。[4条件の結果](../../runs/period-006-placement-quality-20261128-ub512-followup-iq3m-q8-cpu28-ub512-r1/summary.json) / [メモリ時系列](../../runs/period-006-placement-quality-20261128-ub512-followup-iq3m-q8-cpu28-ub512-r1/logs/memory.jsonl)
+
+同じ28層・同じ入力のキャッシュありと比べると、BFCL Thinking OFFは全80問の合否が一致し、双方が正答した71問の対応時間比中央値（キャッシュなし／あり）は1.040。Thinking ONでは双方が正答70問、キャッシュなしのみ正答1問、双方が不正解9問。双方が正答した70問の対応時間比中央値は1.068。全80問の応答時間はキャッシュなし1,344.53秒、キャッシュあり4,663.14秒。キャッシュありで出力上限に達した同じ2問を双方から除いた78問では1,283.70秒と1,190.24秒。各構成1起動。両方の集計を残し、自然応答で極端に長くなる設問の影響を確認できるようにした。[キャッシュなしThinking ON](../../runs/period-006-placement-quality-20261128-ub512-followup-iq3m-q8-cpu28-ub512-r1-bfcl-on/summaries/bfcl-cases.json) / [キャッシュありThinking ON](../../runs/period-006-placement-quality-20261128-ub512-followup-iq3m-q8-cpu28-cache512-share95-ub512-r1-bfcl-on/summaries/bfcl-cases.json)
+
+`multiple_108` は6.65秒・182出力・1呼び出しで正答。`parallel_26` は42.83秒・1,584出力・2呼び出しで自然終了した不正解。`parallel_163` は18.00秒・637出力・3呼び出しで正答した。同一リクエストの生応答を固定の採点器で再確認した。[multiple_108](../../runs/period-006-placement-quality-20261128-ub512-followup-iq3m-q8-cpu28-ub512-r1-bfcl-on/raw/multiple_108.json) / [parallel_26](../../runs/period-006-placement-quality-20261128-ub512-followup-iq3m-q8-cpu28-ub512-r1-bfcl-on/raw/parallel_26.json) / [parallel_163](../../runs/period-006-placement-quality-20261128-ub512-followup-iq3m-q8-cpu28-ub512-r1-bfcl-on/raw/parallel_163.json)
+
+#### Q4_K_Mの31層で品質4条件が完了
+
+2026-11-28 12:52:38 JST、Q4_K_M・CPU MoE 31層・F16 K/V・ピン留め・マイクロバッチ512を正常終了した。BFCL Thinking OFF／ONは75／80、74／80。HumanEval OFF／ONは18／20、20／20。32層・128マイクロバッチのQ4_K_M・F16品質対照との差は順に+1、+2、0、+1で、4条件すべて採用基準を満たした。同じ31層プロファイルの境界時とモデル・実行ファイル・起動引数を照合し、対照と同じ200件のリクエストを確認した。全条件の打ち切り、最終出力欠落、保護停止は0件。1,677メモリサンプルで、最小空きRAM5.45 GiB、最大専用VRAM7,911 MiB。[4条件の結果](../../runs/period-006-placement-quality-20261128-ub512-followup-q4-f16-cpu31-pinned-ub512-r1/summary.json) / [メモリ時系列](../../runs/period-006-placement-quality-20261128-ub512-followup-q4-f16-cpu31-pinned-ub512-r1/logs/memory.jsonl)
+
+同一GGUF・F16 K/Vの32層・128マイクロバッチ対照に対し、BFCL Thinking OFFの共に正答した74問で対応時間比中央値は0.679。Thinking ONの共に正答した71問では0.909だった。Thinking ONの80問の応答時間合計は1,742.20秒と3,723.25秒。対照で上限に達した `simple_python_57` は31層で7.10秒・212出力・1呼び出しで正答した。両構成から同じ設問を除いた79問では、1,735.10秒と1,838.62秒。CPU配置とマイクロバッチが両方異なるプロファイルの各1起動を比較した。[31層のThinking ON](../../runs/period-006-placement-quality-20261128-ub512-followup-q4-f16-cpu31-pinned-ub512-r1-bfcl-on/summaries/bfcl-cases.json) / [32層のThinking ON](../../runs/period-006-placement-quality-20261127-q4-pinned-q4-f16-cpu32-pinned-r1-bfcl-on/summaries/bfcl-cases.json) / [31層のsimple_python_57](../../runs/period-006-placement-quality-20261128-ub512-followup-q4-f16-cpu31-pinned-ub512-r1-bfcl-on/raw/simple_python_57.json)
+
+#### 補足反復への入場
+
+境界を通過した追加7構成のうち、6構成が4つの品質基準と資源基準を通過した。26層は専用VRAMの保護停止で品質試験を完走できなかった。12:52:47 JSTから、通過した6構成と先行首位のIQ3_M・CPU MoE 30層・512 MiBキャッシュを同じ確認用4負荷で各5回、計35回独立起動する比較を始めた。負荷順と候補順は事前の規則で変え、コンテキストはすべて入力・思考・最終回答を含む65,536トークン・1スロット。[品質ブロック](../../runs/period-006-placement-quality-20261128-ub512-followup/summary.json) / [反復への入場判定](reports/ub512-followup-confirmation-admission.json)
