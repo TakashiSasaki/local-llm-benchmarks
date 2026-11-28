@@ -104,3 +104,23 @@ CPUでは入力埋め込みの `GET_ROWS` と、ホストに置いたexpertの `
 実リクエスト中のブロック0の `ffn_moe_up-0` は、両条件とも4,096入力の区間で `CUDA0#blk.0.ffn_up_e` に8件割り当てられ、128入力の区間では1件だった。両区間でCPU上の元の重み `blk.0.ffn_up_exps.we` にも割当があり、キャッシュありではCUDA0上のコピー `moe_cache.blk.0.ffn_` が使われた。大きいバッチでホストからGPUへ運ぶ経路と、生成時にCPUの元重みやGPUのexpertキャッシュを使う経路が同じ起動内に現れる。
 
 キャッシュありの正常終了時には、小バッチのヒット14,975、ミス36,565、CPUで処理したミス34,373（94.01%）を収録した。直接経路でのGPUアップロードは3,078.80 MiB、大きいバッチのGPU内コピーは8,376件・3,904.83 MiB。ルーティングトレースは30ブロックから6,300回の参照と53,040件のexpert IDを記録し、ブロックごとの異なるexpert数は129〜233だった。最多の例はブロック0のID 62（30件）、ブロック14のID 39（91件）、ブロック29のID 139（93件）。各数値は予熱を含む起動内の観測で、この入力に対応する。[ルーティングの生トレース](../../runs/period-006-placement-dispatch-20261127-ub512-dispatch-iq3m-q8-cpu30-cache512-share95-ub512-r1/logs/moe-routing.trace) / [キャッシュありの終了記録](../../runs/period-006-placement-dispatch-20261127-ub512-dispatch-iq3m-q8-cpu30-cache512-share95-ub512-r1/configs/cleanup.json)
+
+
+
+
+### 採用構成の演算場所とexpert単位キャッシュ
+
+2026-11-28 15:53:42〜15:54:32 JST、IQ3_M・CPU MoE 28層・マイクロバッチ512・mmap・キャッシュ512 MiB・CPUミス担当率95%・MTP OFFの確認構成を独立起動した。ログレベルと診断用の環境変数を変え、4,096入力／16出力と128入力／128出力を完走した。診断起動の時間は速度順位に含めていない。[演算割当の再集計](reports/ub512-winner-diagnostics.json) / [全演算の生ログ](../../runs/period-006-placement-dispatch-20261128-ub512-winner-iq3m-q8-cpu28-cache512-share95-ub512-r1/logs/llama-server.log)
+
+| バッファ | CPU側 MiB | GPU側 MiB |
+| --- | ---: | ---: |
+| モデル重み | 10,240.40（CPU_Mapped） | 5,860.21 |
+| うちCPU側のルーティング対象expert | 10,032.00 | — |
+| 頻出expertのキャッシュ | — | 510.73 |
+| 65,536セルのQ8_0 K/V | — | 680.00 |
+| 再帰状態 | — | 62.81 |
+| 作業領域 | 80.02（CUDA_Host） | 440.00 |
+
+先頭28ブロック（0〜27）のルーティング対象expertの重みをホストRAMに置く。実演算では入力埋め込みの GET_ROWS と、0〜27の一部expert FFNの MUL_MAT_ID と SWIGLU がCPUに割り当てられた。CUDA0にはルーターの ARGSORT、FLASH_ATTN、GATED_DELT、SSM_CONV とGPU常駐expertに加え、0〜27のexpert演算も出た。ブロック0の ffn_moe_up-0 は、小さな生成バッチのCPU元重みとGPU内キャッシュ、大きなprefillバッチのホスト重みからのCUDA0コピーでそれぞれ確認した。MUL_MAT_IDのログ表示件数はCPU 924、CUDA0 2,760。起動時のグラフ予約を含む割当件数。[起動コマンド](../../runs/period-006-placement-dispatch-20261128-ub512-winner-iq3m-q8-cpu28-cache512-share95-ub512-r1/configs/server-command.json) / [診断の環境変数](../../runs/period-006-placement-dispatch-20261128-ub512-winner-iq3m-q8-cpu28-cache512-share95-ub512-r1/configs/diagnostic-environment.json)
+
+MCT1トレースから、28ブロックで5,880回の参照、49,504件のexpert IDを読み取った。小さいバッチのヒットは14,882／48,086（30.95%）、ミスのうち31,165／33,204（93.86%）をCPUで実行。大きいバッチではキャッシュからのGPU内コピーが8,292件・3,852.23 MiB。終了統計には予熱を含む。確認用5起動での小さいバッチのヒット率は37.81〜40.13%、ミスのCPU担当率は94.89〜94.90%だった。キャッシュの優先順位は試行内でルーティングされた頻度によって変わる。[MCT1生データ](../../runs/period-006-placement-dispatch-20261128-ub512-winner-iq3m-q8-cpu28-cache512-share95-ub512-r1/logs/moe-routing.trace) / [確認用5起動の終了統計](reports/ub512-followup-confirmation-resource-audit.json)
