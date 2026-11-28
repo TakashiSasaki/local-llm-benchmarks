@@ -825,3 +825,14 @@ Thinking OFFは先行30層と全80問の合否が一致し、共に正答した7
 各設問を再採点し、モデル別名を除くリクエストを照合した。28層の上限到達2件は思考欄のみで最終回答とツール呼び出しがなかった。両構成から表の同じ3問を除いた77問の合計は、28層が1,170.58秒、30層が1,244.80秒。この参考値も打ち切りを含む全問の結果と一緒に残す。[multiple_108の生データ](../../runs/period-006-placement-quality-20261128-ub512-followup-iq3m-q8-cpu28-cache512-share95-ub512-r1-bfcl-on/raw/multiple_108.json) / [parallel_26の生データ](../../runs/period-006-placement-quality-20261128-ub512-followup-iq3m-q8-cpu28-cache512-share95-ub512-r1-bfcl-on/raw/parallel_26.json) / [parallel_163の生データ](../../runs/period-006-placement-quality-20261128-ub512-followup-iq3m-q8-cpu28-cache512-share95-ub512-r1-bfcl-on/raw/parallel_163.json)
 
 28層の品質データの複製・照合は08:38:22〜08:38:31 JSTで、次のキャッシュなし27層の品質起動と重なった。
+
+
+#### キャッシュなし27層の品質4条件が完了
+
+2026-11-28 10:02:50 JST、IQ3_M・CPU MoE 27層・mmap・キャッシュなしを正常終了した。BFCL Thinking OFF／ONは72／80、72／80。HumanEval OFF／ONは19／20、20／20。Q4_K_M・F16対照との差は順に−2、0、+1、+1で、4条件すべて採用基準を通過した。境界試験と同じモデル・実行ファイル・プロファイルで、固定の採点と200件のリクエストを確認した。品質全体の2,316メモリサンプルで、最小空きRAM4.16 GiB、最大専用VRAM 7,611 MiB。保護停止なし。[4条件の結果](../../runs/period-006-placement-quality-20261128-ub512-followup-iq3m-q8-cpu27-ub512-r1/summary.json) / [メモリ時系列](../../runs/period-006-placement-quality-20261128-ub512-followup-iq3m-q8-cpu27-ub512-r1/logs/memory.jsonl)
+
+同じマイクロバッチ512・キャッシュなしのmmap 29層とは、BFCL Thinking OFFで全80問の合否が一致した。共に正答した72問で応答時間比の対応中央値は0.947、27層で短かったのは67問。Thinking ONは共に正答69問、27層のみ正答3問、29層のみ正答1問、共に不正解7問。共に正答した69問で対応時間比中央値は0.936。全80問の時間は27層が3,220.95秒、29層が3,439.93秒。両構成の出力上限到達は各1問で、設問が異なった。各構成1起動。[27層のThinking ON](../../runs/period-006-placement-quality-20261128-ub512-followup-iq3m-q8-cpu27-ub512-r1-bfcl-on/summaries/bfcl-cases.json) / [mmap 29層のThinking ON](../../runs/period-006-placement-quality-20261127-firstverified-iq3m-q8-cpu29-ub512-r1-bfcl-on/summaries/bfcl-cases.json)
+
+`parallel_26` は406入力・64,000出力、1,853.16秒、最終回答とツール呼び出しなしで上限に達した。キャッシュあり28層でも同じ設問が上限に達している。一方、27層は `multiple_108` に12.13秒（403出力、1呼び出し）、`parallel_163` に31.69秒（1,168出力、3呼び出し）で正答した。モデル別名を除くリクエストは対照と一致し、問題別の生応答を固定の採点器で再確認した。[parallel_26の生データ](../../runs/period-006-placement-quality-20261128-ub512-followup-iq3m-q8-cpu27-ub512-r1-bfcl-on/raw/parallel_26.json) / [multiple_108の生データ](../../runs/period-006-placement-quality-20261128-ub512-followup-iq3m-q8-cpu27-ub512-r1-bfcl-on/raw/multiple_108.json) / [parallel_163の生データ](../../runs/period-006-placement-quality-20261128-ub512-followup-iq3m-q8-cpu27-ub512-r1-bfcl-on/raw/parallel_163.json)
+
+27層の品質データの複製・照合は10:04:14〜10:04:23 JSTで、次のキャッシュあり29層の品質起動と重なった。
