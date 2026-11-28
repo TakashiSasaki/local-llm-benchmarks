@@ -5,6 +5,7 @@
 | period-001 | 2026-11-01終了 | [再現手順・環境・全結果](period-001/README.md) / [比較ページ](period-001/report.html) | `period-001-2026-11-01-r1` |
 | period-002 | 主比較1,600件収集済み、レジストリopen | [完成結果](period-002/reports/completed.html) / [再現手順・モデル取得](period-002/REPRODUCE.md) | 未確定 |
 | period-006 | open | [tufa15でのQwen3.6-35B-A3B 64K配置実験](period-006/README.md) | — |
+| period-007 | 計画作成済み | [tufa15でのQwen3.6とGemma 4 E4B 2構成の速度・メモリ比較](period-007/PLAN.md) | — |
 
 `period-001/`は今回までの閉鎖記録です。`recipe/`に当時の維持管理コード・設定・手順を保存し、`models/`に固定revisionとSHA-256を持つ入手用manifestをまとめています。モデルウェイトとランタイムバイナリは含みません。
 
