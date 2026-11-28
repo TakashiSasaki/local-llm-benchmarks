@@ -1,0 +1,73 @@
+{
+  "suite": "humaneval_plus",
+  "id": "HumanEval/95",
+  "started_at": "2026-11-28T13:13:37.383568+00:00",
+  "ended_at": "2026-11-28T13:13:48.074677+00:00",
+  "seconds": 10.691124100005254,
+  "http_status": 200,
+  "request": {
+    "model": "5l",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Please provide a self-contained Python script that solves the following problem in a markdown code block:\n```python\ndef check_dict_case(dict):\n    \"\"\"\n    Given a dictionary, return True if all keys are strings in lower \n    case or all keys are strings in upper case, else return False.\n    The function should return False is the given dictionary is empty.\n    Examples:\n    check_dict_case({\"a\":\"apple\", \"b\":\"banana\"}) should return True.\n    check_dict_case({\"a\":\"apple\", \"A\":\"banana\", \"B\":\"banana\"}) should return False.\n    check_dict_case({\"a\":\"apple\", 8:\"banana\", \"a\":\"apple\"}) should return False.\n    check_dict_case({\"Name\":\"John\", \"Age\":\"36\", \"City\":\"Houston\"}) should return False.\n    check_dict_case({\"STATE\":\"NC\", \"ZIP\":\"12345\" }) should return True.\n    \"\"\"\n```"
+      }
+    ],
+    "temperature": 0,
+    "top_p": 1,
+    "top_k": 0,
+    "min_p": 0,
+    "seed": 42,
+    "cache_prompt": false,
+    "ignore_eos": false,
+    "presence_penalty": 0,
+    "frequency_penalty": 0,
+    "repeat_penalty": 1,
+    "stream": false,
+    "max_tokens": 2048,
+    "chat_template_kwargs": {
+      "enable_thinking": false
+    }
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": "Here is the self-contained Python script that solves the problem:\n\n```python\ndef check_dict_case(d: dict) -> bool:\n    \"\"\"\n    Given a dictionary, return True if all keys are strings in lower \n    case or all keys are strings in upper case, else return False.\n    The function should return False if the given dictionary is empty.\n    \n    Args:\n        d: The dictionary to check.\n\n    Returns:\n        True if all string keys are consistently lower or consistently upper case, \n        False otherwise.\n    \n    Examples:\n    check_dict_case({\"a\":\"apple\", \"b\":\"banana\"}) should return True.\n    check_dict_case({\"a\":\"apple\", \"A\":\"banana\", \"B\":\"banana\"}) should return False.\n    check_dict_case({\"a\":\"apple\", 8:\"banana\", \"a\":\"apple\"}) should return False.\n    check_dict_case({\"Name\":\"John\", \"Age\":\"36\", \"City\":\"Houston\"}) should return False.\n    check_dict_case({\"STATE\":\"NC\", \"ZIP\":\"12345\" }) should return True.\n    \"\"\"\n    # 1. Check for empty dictionary\n    if not d:\n        return False\n\n    # 2. Check if all keys are strings and if they are consistent in case\n    \n    # We need to check two things:\n    # a) Are all keys strings?\n    # b) If they are strings, are they all lower or all upper?\n    \n    string_keys = []\n    non_string_key_present = False\n    \n    for key in d:\n        if isinstance(key, str):\n            string_keys.append(key)\n        else:\n            # If any key is not a string, the condition fails immediately\n            non_string_key_present = True\n            break\n            \n    if non_string_key_present:\n        return False\n\n    # If we reach here, all keys must be strings (since we checked for non-string keys)\n    \n    # If there are no keys (which shouldn't happen if we passed the initial empty check, \n    # but for robustness):\n    if not string_keys:\n        return False # Should be covered by the initial check, but safe to include.\n\n    # Check the case consistency of the string keys\n    \n    # Get the case of the first key to establish the expected pattern\n    first_key = string_keys[0]\n    \n    # Determine the required case: lower or upper\n    is_lower_case = first_key.islower()\n    is_upper_case = first_key.isupper()\n    \n    # If the first key is neither purely lower nor purely upper (e.g., \"Mixed\"), \n    # the condition fails immediately unless all keys are identical (which is handled below).\n    if not is_lower_case and not is_upper_case:\n        # If the first key is not purely lower or upper, the set cannot be uniformly cased.\n        # Example: \"Name\" (mixed case)\n        return False\n\n    # Check all subsequent keys against the established pattern\n    for key in string_keys:\n        if is_lower_case:\n            # If we expect lower case, check if the current key is lower case\n            if not key.islower():\n                return False\n        elif is_upper_case:\n            # If we expect upper case, check if the current key is upper case\n            if not key.isupper():\n                return False\n        # Note: If the first key was empty string \"\", both islower() and isupper() are True, \n        # but the logic still holds as all subsequent keys must also be empty strings.\n\n    # If the loop completes, all keys were strings and matched the case of the first key.\n    return True\n\n# --- Examples and Tests ---\n\ndef run_tests():\n    print(\"--- Running Tests ---\")\n    \n    # Example 1: All lowercase strings\n    test1 = {\"a\":\"apple\", \"b\":\"banana\"}\n    result1 = check_dict_case(test1)\n    print(f\"Test 1 ({test1}): Expected True, Got {result1}\")\n    assert result1 == True\n\n    # Example 2: Mixed case strings (Should fail)\n    test2 = {\"a\":\"apple\", \"A\":\"banana\", \"B\":\"banana\"}\n    result2 = check_dict_case(test2)\n    print(f\"Test 2 ({test2}): Expected False, Got {result2}\")\n    assert result2 == False\n\n    # Example 3: Non-string key (Should fail)\n    # Note: Python dicts automatically handle duplicate keys by keeping the last one, \n    # so {\"a\":\"apple\", 8:\"banana\", \"a\":\"apple\"} effectively becomes {\"a\":\"apple\", 8:\"banana\"}\n    test3 = {\"a\":\"apple\", 8:\"banana\"} \n    result3 = check_dict_case(test3)\n    print(f\"Test 3 ({test3}): Expected False, Got {result3}\")\n    assert result3 == False\n\n    # Example 4: Mixed case strings (Should fail)\n    test4 = {\"Name\":\"John\", \"Age\":\"36\", \"City\":\"Houston\"}\n    result4 = check_dict_case(test4)\n    print(f\"Test 4 ({test4}): Expected False, Got {result4}\")\n    assert result4 == False\n\n    # Example 5: All uppercase strings\n    test5 = {\"STATE\":\"NC\", \"ZIP\":\"12345\"}\n    result5 = check_dict_case(test5)\n    print(f\"Test 5 ({test5}): Expected True, Got {result5}\")\n    assert result5 == True\n\n    # Example 6: Empty dictionary (Should fail)\n    test6 = {}\n    result6 = check_dict_case(test6)\n    print(f\"Test 6 ({test6}): Expected False, Got {result6}\")\n    assert result6 == False\n    \n    # Example 7: All lowercase strings (Edge case: single item)\n    test7 = {\"onlykey\":\"value\"}\n    result7 = check_dict_case(test7)\n    print(f\"Test 7 ({test7}): Expected True, Got {result7}\")\n    assert result7 == True\n\n    # Example 8: All uppercase strings (Edge case: single item)\n    test8 = {\"ONLYKEY\":\"value\"}\n    result8 = check_dict_case(test8)\n    print(f\"Test 8 ({test8}): Expected True, Got {result8}\")\n    assert result8 == True\n    \n    # Example 9: Keys that are not purely lower/upper (Should fail)\n    test9 = {\"MixedCase\":\"value\"}\n    result9 = check_dict_case(test9)\n    print(f\"Test 9 ({test9}): Expected False, Got {result9}\")\n    assert result9 == False\n    \n    print(\"\\n✅ All tests passed!\")\n\nif __name__ == \"__main__\":\n    run_tests()\n```"
+        }
+      }
+    ],
+    "created": 1795871628,
+    "model": "5l",
+    "system_fingerprint": "b12751-532d67426",
+    "object": "chat.completion",
+    "usage": {
+      "completion_tokens": 1605,
+      "prompt_tokens": 225,
+      "total_tokens": 1830,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "id": "chatcmpl-oUCRja7G4DIOx8gqqU4v1cg6fZZkvWex",
+    "timings": {
+      "cache_n": 0,
+      "prompt_n": 225,
+      "prompt_ms": 70.366,
+      "prompt_per_token_ms": 0.3127377777777778,
+      "prompt_per_second": 3197.5670067930537,
+      "predicted_n": 1605,
+      "predicted_ms": 10617.918,
+      "predicted_per_token_ms": 6.619649625935162,
+      "predicted_per_second": 151.0653971899199,
+      "draft_n": 1533,
+      "draft_n_accepted": 1093
+    }
+  },
+  "rendered_prompt_sha256": "e3783393fdcdb9c18560b1ed65e0f2b6abc5e017251e624c4f930d947f4f0153",
+  "estimated_prompt_tokens": 224,
+  "prompt_token_ids_sha256": "5584fa7c546fd6ac32bce59135eb5b38289f2f6d0a868c47cd3443279e7ce36b"
+}

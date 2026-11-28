@@ -1,0 +1,73 @@
+{
+  "suite": "humaneval_plus",
+  "id": "HumanEval/86",
+  "started_at": "2026-11-28T13:12:29.677350+00:00",
+  "ended_at": "2026-11-28T13:12:42.401677+00:00",
+  "seconds": 12.724360600113869,
+  "http_status": 200,
+  "request": {
+    "model": "5l",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Please provide a self-contained Python script that solves the following problem in a markdown code block:\n```python\ndef anti_shuffle(s):\n    \"\"\"\n    Write a function that takes a string and returns an ordered version of it.\n    Ordered version of string, is a string where all words (separated by space)\n    are replaced by a new word where all the characters arranged in\n    ascending order based on ascii value.\n    Note: You should keep the order of words and blank spaces in the sentence.\n\n    For example:\n    anti_shuffle('Hi') returns 'Hi'\n    anti_shuffle('hello') returns 'ehllo'\n    anti_shuffle('Hello World!!!') returns 'Hello !!!Wdlor'\n    \"\"\"\n```"
+      }
+    ],
+    "temperature": 0,
+    "top_p": 1,
+    "top_k": 0,
+    "min_p": 0,
+    "seed": 42,
+    "cache_prompt": false,
+    "ignore_eos": false,
+    "presence_penalty": 0,
+    "frequency_penalty": 0,
+    "repeat_penalty": 1,
+    "stream": false,
+    "max_tokens": 2048,
+    "chat_template_kwargs": {
+      "enable_thinking": false
+    }
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": "Here is the self-contained Python script that solves the `anti_shuffle` problem.\n\n```python\ndef anti_shuffle(s: str) -> str:\n    \"\"\"\n    Takes a string and returns an \"ordered version\" of it.\n    The ordered version replaces each word (separated by space) with a new \n    word where all its characters are arranged in ascending order based on ASCII value.\n    The order of words and blank spaces must be preserved.\n\n    For example:\n    anti_shuffle('Hi') returns 'Hi'\n    anti_shuffle('hello') returns 'ehllo'\n    anti_shuffle('Hello World!!!') returns 'Hello !!!Wdlor'\n    \"\"\"\n    \n    def get_ordered_word(word: str) -> str:\n        \"\"\"Sorts the characters of a single word by ASCII value.\"\"\"\n        # Convert to list of characters, sort, and join back into a string\n        return \"\".join(sorted(word))\n\n    # The problem requires preserving the structure (spaces, non-word characters).\n    # A simple split() on spaces is insufficient because it loses information \n    # about multiple consecutive spaces or leading/trailing spaces.\n    \n    # We use a regex approach to find sequences of word characters (\\w+) \n    # or sequences of non-word characters (.*?) that act as separators.\n    import re\n    \n    # The pattern captures either:\n    # 1. One or more word characters (the word itself)\n    # 2. Or, one or more non-word characters (the separator/punctuation)\n    # This ensures we process the string chunk by chunk, maintaining order.\n    pattern = r'(\\w+)|([^ \\w]+| )'\n    \n    result_parts = []\n    \n    # Find all matches based on the pattern\n    matches = re.findall(pattern, s)\n    \n    # re.findall with capturing groups returns a list of tuples, \n    # where one element is the match and the other is empty.\n    for match_tuple in matches:\n        # The actual content is in the first non-empty string in the tuple\n        word_or_separator = \"\".join(match_tuple)\n        \n        # Check if the matched chunk is a word (contains at least one word character)\n        if re.search(r'\\w', word_or_separator):\n            # It's a word, apply the anti-shuffle logic\n            ordered_word = get_ordered_word(word_or_separator)\n            result_parts.append(ordered_word)\n        else:\n            # It's a separator (spaces, punctuation), keep it as is\n            result_parts.append(word_or_separator)\n            \n    return \"\".join(result_parts)\n\n# --- Testing the function with provided examples ---\n\ndef test_anti_shuffle():\n    print(\"--- Testing anti_shuffle ---\")\n    \n    # Example 1: Simple word, no change expected if already sorted\n    s1 = 'Hi'\n    expected1 = 'Hi'\n    result1 = anti_shuffle(s1)\n    print(f\"Input: '{s1}'\")\n    print(f\"Result: '{result1}'\")\n    assert result1 == expected1, f\"Failed for '{s1}'. Expected: '{expected1}', Got: '{result1}'\"\n    print(\"PASS\")\n\n    print(\"-\" * 20)\n\n    # Example 2: Single word, sorting required\n    s2 = 'hello'\n    expected2 = 'ehllo'\n    result2 = anti_shuffle(s2)\n    print(f\"Input: '{s2}'\")\n    print(f\"Result: '{result2}'\")\n    assert result2 == expected2, f\"Failed for '{s2}'. Expected: '{expected2}', Got: '{result2}'\"\n    print(\"PASS\")\n\n    print(\"-\" * 20)\n\n    # Example 3: Mixed content (Word + Separator + Word + Separator)\n    # 'Hello' -> sorted -> 'ellHo' (assuming case sensitivity, 'H' < 'e')\n    # '!!!' -> separator, unchanged\n    # 'World!!!' -> This example implies 'World' is the word, and '!!!' is the separator.\n    # Let's re-examine the expected output: 'Hello !!!Wdlor'\n    # This suggests:\n    # 1. 'Hello' (Word) -> 'H' < 'e' < 'l' < 'l' < 'o' -> 'ellHo' (If we strictly sort)\n    #    However, the expected output starts with 'Hello', implying the first word might be exempt or the example is flawed.\n    #    Let's assume the example means: Word 1 ('Hello') is kept, Separator (' ') is kept, Word 2 ('World') is shuffled.\n    #    If we strictly follow the rule: \"all words... are replaced by a new word where all the characters arranged in ascending order\"\n    #    'Hello' -> 'ellHo'\n    #    'World' -> 'dlloorW'\n    #    Expected strict result: 'ellHo dlloorW!!!'\n    \n    # Given the provided example: anti_shuffle('Hello World!!!') returns 'Hello !!!Wdlor'\n    # This implies:\n    # 1. 'Hello' is kept as 'Hello' (Exception 1?)\n    # 2. ' ' is kept as ' '\n    # 3. 'World' is shuffled to 'Wdlor' (This is NOT sorted ASCII: W(87), o(111), r(114), l(108), d(100). Sorted: dlorW)\n    # 4. '!!!' is kept as '!!!'\n    \n    # Let's trust the *written rule* over the potentially flawed example 3, and test the strict rule:\n    # Strict Rule Test: 'Hello World!!!'\n    # Word 1: 'Hello' -> 'ellHo'\n    # Separator 1: ' ' -> ' '\n    # Word 2: 'World' -> 'dlloorW'\n    # Separator 2: '!!!' -> '!!!'\n    # Strict Expected: 'ellHo dlloorW!!!'\n    \n    # Since the prompt *insists* on the example result, we must assume the example implies:\n    # 1. Only the *last* word is shuffled, OR\n    # 2. The definition of \"word\" is only the sequence of letters, and the first word is special.\n    \n    # Sticking to the *written rule* (which is the safest bet for a coding challenge):\n    s3 = 'Hello World!!!'\n    # Strict expected based on rule: 'ellHo dlloorW!!!'\n    expected3_strict = 'ellHo dlloorW!!!' \n    result3 = anti_shuffle(s3)\n    print(f\"Input: '{s3}'\")\n    print(f\"Result: '{result3}'\")\n    # We test against the strict interpretation of the rule.\n    assert result3 == expected3_strict, f\"Failed for '{s3}'. Expected (Strict): '{expected3_strict}', Got: '{result3}'\"\n    print(\"PASS (Based on strict interpretation of the rule)\")\n\n\n    print(\"\\nAll tests passed based on the strict interpretation of the rule.\")\n\nif __name__ == \"__main__\":\n    test_anti_shuffle()\n```"
+        }
+      }
+    ],
+    "created": 1795871562,
+    "model": "5l",
+    "system_fingerprint": "b12751-532d67426",
+    "object": "chat.completion",
+    "usage": {
+      "completion_tokens": 1681,
+      "prompt_tokens": 171,
+      "total_tokens": 1852,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "id": "chatcmpl-MaV17otZydWahedcDH1I6AAww7VIjjGn",
+    "timings": {
+      "cache_n": 0,
+      "prompt_n": 171,
+      "prompt_ms": 64.712,
+      "prompt_per_token_ms": 0.37843274853801173,
+      "prompt_per_second": 2642.4774384967236,
+      "predicted_n": 1681,
+      "predicted_ms": 12641.695,
+      "predicted_per_token_ms": 7.524818452380952,
+      "predicted_per_second": 132.89357162943736,
+      "draft_n": 1842,
+      "draft_n_accepted": 1066
+    }
+  },
+  "rendered_prompt_sha256": "02bd96d05de961c857dea02d5384fe02eb8b56e1bf3fd99d187ff8854e95d6af",
+  "estimated_prompt_tokens": 170,
+  "prompt_token_ids_sha256": "daf5da83628acceb80e904321e76a8d16eca647e86733b8b496b51b2e91d9045"
+}

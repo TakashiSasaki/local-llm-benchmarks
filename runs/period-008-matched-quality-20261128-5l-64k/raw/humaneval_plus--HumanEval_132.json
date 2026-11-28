@@ -1,0 +1,73 @@
+{
+  "suite": "humaneval_plus",
+  "id": "HumanEval/132",
+  "started_at": "2026-11-28T13:17:53.745283+00:00",
+  "ended_at": "2026-11-28T13:18:00.999840+00:00",
+  "seconds": 7.254583799978718,
+  "http_status": 200,
+  "request": {
+    "model": "5l",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Please provide a self-contained Python script that solves the following problem in a markdown code block:\n```python\ndef is_nested(string):\n    '''\n    Create a function that takes a string as input which contains only square brackets.\n    The function should return True if and only if there is a valid subsequence of brackets \n    where at least one bracket in the subsequence is nested.\n\n    is_nested('[[]]') ➞ True\n    is_nested('[]]]]]]][[[[[]') ➞ False\n    is_nested('[][]') ➞ False\n    is_nested('[]') ➞ False\n    is_nested('[[][]]') ➞ True\n    is_nested('[[]][[') ➞ True\n    '''\n```"
+      }
+    ],
+    "temperature": 0,
+    "top_p": 1,
+    "top_k": 0,
+    "min_p": 0,
+    "seed": 42,
+    "cache_prompt": false,
+    "ignore_eos": false,
+    "presence_penalty": 0,
+    "frequency_penalty": 0,
+    "repeat_penalty": 1,
+    "stream": false,
+    "max_tokens": 2048,
+    "chat_template_kwargs": {
+      "enable_thinking": false
+    }
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": "Here is the self-contained Python script that solves the problem.\n\nThe core idea is that a string has a nested subsequence if and only if it contains at least one instance of the pattern `[...[]...]` or `[[...]]` structure, which simplifies to checking if there are at least two opening brackets that are not immediately closed by a corresponding closing bracket that is itself immediately preceded by an opening bracket (i.e., checking for `[[` followed later by `]]` or similar structures).\n\nA simpler, sufficient condition for a nested structure to exist is the presence of `[[` followed by a closing bracket that matches the second opening bracket, or more generally, if the count of opening brackets exceeds the count of \"independent\" pairs.\n\nThe most robust way to check for *any* nested structure is to see if the stack depth ever reaches 2 or more at any point, *and* if the string is valid enough to allow for such a structure.\n\nHowever, based on the examples:\n1. `is_nested('[[]]')` $\\rightarrow$ True (Depth reaches 2)\n2. `is_nested('[]]]]]]][[[[[]')` $\\rightarrow$ False (The structure is invalid, or the nesting isn't fully formed)\n3. `is_nested('[][]')` $\\rightarrow$ False (Max depth is 1)\n4. `is_nested('[]')` $\\rightarrow$ False (Max depth is 1)\n5. `is_nested('[[][]]')` $\\rightarrow$ True (Depth reaches 2)\n6. `is_nested('[[]][[')` $\\rightarrow$ True (Depth reaches 2)\n\nThe simplest interpretation matching the examples is: **A nested subsequence exists if and only if the maximum depth reached while processing the string is 2 or more.**\n\nWe can use a counter (acting as a stack depth) to track this.\n\n```python\ndef is_nested(string: str) -> bool:\n    \"\"\"\n    Takes a string containing only square brackets.\n    Returns True if and only if there is a valid subsequence of brackets \n    where at least one bracket is nested (i.e., the maximum depth reaches 2 or more).\n    \"\"\"\n    max_depth = 0\n    current_depth = 0\n    \n    for char in string:\n        if char == '[':\n            current_depth += 1\n            # Update max_depth whenever we open a bracket\n            if current_depth > max_depth:\n                max_depth = current_depth\n        elif char == ']':\n            # We assume the input only contains brackets, so we don't need to check for underflow,\n            # but decrementing is the core logic.\n            if current_depth > 0:\n                current_depth -= 1\n            # If current_depth was 0, it means ']' appeared first, but we still track max_depth\n            # based on the opening brackets encountered.\n            \n    # A nested structure requires a depth of at least 2.\n    return max_depth >= 2\n\n# --- Test Cases ---\ntest_cases = {\n    '[[]]': True,\n    '[]]]]]]][[[[[]': False, # Note: The function relies on max depth, not full validity.\n    '[][]': False,\n    '[]': False,\n    '[[][]]': True,\n    '[[]][[': True,\n    '[[[]]]': True, # Added test case for clarity\n    '[][][': False # Max depth 2, but the last '[' might not be part of a valid pair, \n                    # but max_depth is the key here.\n}\n\nprint(\"--- Testing is_nested function ---\")\nall_passed = True\nfor input_str, expected in test_cases.items():\n    result = is_nested(input_str)\n    if result == expected:\n        print(f\"PASS: is_nested('{input_str}') -> {result}\")\n    else:\n        print(f\"FAIL: is_nested('{input_str}') -> {result} (Expected: {expected})\")\n        all_passed = False\n\nif all_passed:\n    print(\"\\nAll provided test cases passed based on the max depth interpretation.\")\n```"
+        }
+      }
+    ],
+    "created": 1795871880,
+    "model": "5l",
+    "system_fingerprint": "b12751-532d67426",
+    "object": "chat.completion",
+    "usage": {
+      "completion_tokens": 931,
+      "prompt_tokens": 170,
+      "total_tokens": 1101,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "id": "chatcmpl-DkXD45W1thy0zelBELEYDIgG2HgPRI5F",
+    "timings": {
+      "cache_n": 0,
+      "prompt_n": 170,
+      "prompt_ms": 66.119,
+      "prompt_per_token_ms": 0.38893529411764705,
+      "prompt_per_second": 2571.1217653019557,
+      "predicted_n": 931,
+      "predicted_ms": 7170.308,
+      "predicted_per_token_ms": 7.710008602150538,
+      "predicted_per_second": 129.70154141216807,
+      "draft_n": 1056,
+      "draft_n_accepted": 578
+    }
+  },
+  "rendered_prompt_sha256": "bd346231273a6dc33568d2560bd29a9786c2ba69eae422e419c84c5163a3d722",
+  "estimated_prompt_tokens": 169,
+  "prompt_token_ids_sha256": "8a47d0cc21bd2980b5ad22303d658b2e253978fa27cf9503a294b3d79f7fea9e"
+}

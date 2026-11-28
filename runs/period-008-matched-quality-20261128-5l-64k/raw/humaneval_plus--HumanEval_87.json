@@ -1,0 +1,73 @@
+{
+  "suite": "humaneval_plus",
+  "id": "HumanEval/87",
+  "started_at": "2026-11-28T13:12:42.434550+00:00",
+  "ended_at": "2026-11-28T13:12:51.057256+00:00",
+  "seconds": 8.622726399917156,
+  "http_status": 200,
+  "request": {
+    "model": "5l",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Please provide a self-contained Python script that solves the following problem in a markdown code block:\n```python\ndef get_row(lst, x):\n    \"\"\"\n    You are given a 2 dimensional data, as a nested lists,\n    which is similar to matrix, however, unlike matrices,\n    each row may contain a different number of columns.\n    Given lst, and integer x, find integers x in the list,\n    and return list of tuples, [(x1, y1), (x2, y2) ...] such that\n    each tuple is a coordinate - (row, columns), starting with 0.\n    Sort coordinates initially by rows in ascending order.\n    Also, sort coordinates of the row by columns in descending order.\n    \n    Examples:\n    get_row([\n      [1,2,3,4,5,6],\n      [1,2,3,4,1,6],\n      [1,2,3,4,5,1]\n    ], 1) == [(0, 0), (1, 4), (1, 0), (2, 5), (2, 0)]\n    get_row([], 1) == []\n    get_row([[], [1], [1, 2, 3]], 3) == [(2, 2)]\n    \"\"\"\n```"
+      }
+    ],
+    "temperature": 0,
+    "top_p": 1,
+    "top_k": 0,
+    "min_p": 0,
+    "seed": 42,
+    "cache_prompt": false,
+    "ignore_eos": false,
+    "presence_penalty": 0,
+    "frequency_penalty": 0,
+    "repeat_penalty": 1,
+    "stream": false,
+    "max_tokens": 2048,
+    "chat_template_kwargs": {
+      "enable_thinking": false
+    }
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": "```python\ndef get_row(lst, x):\n    \"\"\"\n    You are given a 2 dimensional data, as a nested lists,\n    which is similar to matrix, however, unlike matrices,\n    each row may contain a different number of columns.\n    Given lst, and integer x, find integers x in the list,\n    and return list of tuples, [(x1, y1), (x2, y2) ...] such that\n    each tuple is a coordinate - (row, columns), starting with 0.\n    Sort coordinates initially by rows in ascending order.\n    Also, sort coordinates of the row by columns in descending order.\n    \n    Examples:\n    get_row([\n      [1,2,3,4,5,6],\n      [1,2,3,4,1,6],\n      [1,2,3,4,5,1]\n    ], 1) == [(0, 0), (1, 4), (1, 0), (2, 5), (2, 0)]\n    get_row([], 1) == []\n    get_row([[], [1], [1, 2, 3]], 3) == [(2, 2)]\n    \"\"\"\n    if not lst:\n        return []\n\n    coordinates = []\n    for r in range(len(lst)):\n        row = lst[r]\n        for c in range(len(row)):\n            if row[c] == x:\n                coordinates.append((r, c))\n\n    # The sorting criteria:\n    # 1. Sort primarily by row (ascending)\n    # 2. Sort secondarily by column (descending)\n    \n    # Python's sort/sorted is stable. We can achieve the desired order \n    # by sorting by the secondary key (column descending) first, \n    # and then by the primary key (row ascending).\n    # However, a single lambda key is cleaner:\n    # Key: (row_ascending, -column_descending)\n    \n    # To sort by row ascending (r) and then by column descending (-c):\n    # The key tuple should be (r, -c)\n    \n    sorted_coordinates = sorted(coordinates, key=lambda coord: (coord[0], -coord[1]))\n    \n    return sorted_coordinates\n\n# Examples provided in the docstring for verification:\nif __name__ == '__main__':\n    # Example 1\n    matrix1 = [\n      [1,2,3,4,5,6],\n      [1,2,3,4,1,6],\n      [1,2,3,4,5,1]\n    ]\n    x1 = 1\n    result1 = get_row(matrix1, x1)\n    expected1 = [(0, 0), (1, 4), (1, 0), (2, 0), (2, 5)] # Note: The expected output in the prompt seems to have a slight inconsistency in the order of (2, 0) and (2, 5) if strictly following the rule, let's check the rule again.\n    \n    # Re-evaluating the expected order for Example 1:\n    # Found coords: (0, 0), (1, 0), (1, 4), (2, 0), (2, 5)\n    # Sort by row (asc):\n    # Row 0: (0, 0) -> Sorted by col desc: [(0, 0)]\n    # Row 1: (1, 0), (1, 4) -> Sorted by col desc: [(1, 4), (1, 0)]\n    # Row 2: (2, 0), (2, 5) -> Sorted by col desc: [(2, 5), (2, 0)]\n    # Final expected order: [(0, 0)] + [(1, 4), (1, 0)] + [(2, 5), (2, 0)]\n    expected1_corrected = [(0, 0), (1, 4), (1, 0), (2, 5), (2, 0)]\n    \n    print(f\"Test 1 Input: {matrix1}, x={x1}\")\n    print(f\"Result 1: {result1}\")\n    print(f\"Expected 1: {expected1_corrected}\")\n    assert result1 == expected1_corrected\n\n    # Example 2\n    matrix2 = []\n    x2 = 1\n    result2 = get_row(matrix2, x2)\n    expected2 = []\n    print(f\"\\nTest 2 Input: {matrix2}, x={x2}\")\n    print(f\"Result 2: {result2}\")\n    print(f\"Expected 2: {expected2}\")\n    assert result2 == expected2\n\n    # Example 3\n    matrix3 = [[], [1], [1, 2, 3]]\n    x3 = 3\n    result3 = get_row(matrix3, x3)\n    expected3 = [(2, 2)]\n    print(f\"\\nTest 3 Input: {matrix3}, x={x3}\")\n    print(f\"Result 3: {result3}\")\n    print(f\"Expected 3: {expected3}\")\n    assert result3 == expected3\n    \n    # Additional Test Case: Multiple occurrences in one row\n    matrix4 = [[1, 1, 2]]\n    x4 = 1\n    # Coords: (0, 0), (0, 1)\n    # Sort: Row 0: Col 1 (desc), Col 0 (desc) -> [(0, 1), (0, 0)]\n    expected4 = [(0, 1), (0, 0)]\n    result4 = get_row(matrix4, x4)\n    print(f\"\\nTest 4 Input: {matrix4}, x={x4}\")\n    print(f\"Result 4: {result4}\")\n    print(f\"Expected 4: {expected4}\")\n    assert result4 == expected4\n    \n    print(\"\\nAll tests passed!\")\n```"
+        }
+      }
+    ],
+    "created": 1795871571,
+    "model": "5l",
+    "system_fingerprint": "b12751-532d67426",
+    "object": "chat.completion",
+    "usage": {
+      "completion_tokens": 1410,
+      "prompt_tokens": 309,
+      "total_tokens": 1719,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "id": "chatcmpl-OwjVxOzmpnuuUJMYMrkAhmQpImfYqz2j",
+    "timings": {
+      "cache_n": 0,
+      "prompt_n": 309,
+      "prompt_ms": 86.286,
+      "prompt_per_token_ms": 0.2792427184466019,
+      "prompt_per_second": 3581.1139698212914,
+      "predicted_n": 1410,
+      "predicted_ms": 8533.512,
+      "predicted_per_token_ms": 6.056431511710433,
+      "predicted_per_second": 165.1137304312691,
+      "draft_n": 1227,
+      "draft_n_accepted": 1001
+    }
+  },
+  "rendered_prompt_sha256": "e652316b517dc877dfe6d3e5f07cce66576284a04698fa33c181d7558a46c92e",
+  "estimated_prompt_tokens": 308,
+  "prompt_token_ids_sha256": "4c6c0442da784e13a188a68a2d291d6b1c6c6688553742bd92a34b84ebf6133a"
+}

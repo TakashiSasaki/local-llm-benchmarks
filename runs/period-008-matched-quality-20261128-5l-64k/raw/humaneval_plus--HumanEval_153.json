@@ -1,0 +1,73 @@
+{
+  "suite": "humaneval_plus",
+  "id": "HumanEval/153",
+  "started_at": "2026-11-28T13:20:16.249932+00:00",
+  "ended_at": "2026-11-28T13:20:27.199987+00:00",
+  "seconds": 10.950070900144055,
+  "http_status": 200,
+  "request": {
+    "model": "5l",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Please provide a self-contained Python script that solves the following problem in a markdown code block:\n```python\ndef Strongest_Extension(class_name, extensions):\n    \"\"\"You will be given the name of a class (a string) and a list of extensions.\n    The extensions are to be used to load additional classes to the class. The\n    strength of the extension is as follows: Let CAP be the number of the uppercase\n    letters in the extension's name, and let SM be the number of lowercase letters \n    in the extension's name, the strength is given by the fraction CAP - SM. \n    You should find the strongest extension and return a string in this \n    format: ClassName.StrongestExtensionName.\n    If there are two or more extensions with the same strength, you should\n    choose the one that comes first in the list.\n    For example, if you are given \"Slices\" as the class and a list of the\n    extensions: ['SErviNGSliCes', 'Cheese', 'StuFfed'] then you should\n    return 'Slices.SErviNGSliCes' since 'SErviNGSliCes' is the strongest extension \n    (its strength is -1).\n    Example:\n    for Strongest_Extension('my_class', ['AA', 'Be', 'CC']) == 'my_class.AA'\n    \"\"\"\n```"
+      }
+    ],
+    "temperature": 0,
+    "top_p": 1,
+    "top_k": 0,
+    "min_p": 0,
+    "seed": 42,
+    "cache_prompt": false,
+    "ignore_eos": false,
+    "presence_penalty": 0,
+    "frequency_penalty": 0,
+    "repeat_penalty": 1,
+    "stream": false,
+    "max_tokens": 2048,
+    "chat_template_kwargs": {
+      "enable_thinking": false
+    }
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": "```python\ndef Strongest_Extension(class_name, extensions):\n    \"\"\"You will be given the name of a class (a string) and a list of extensions.\n    The extensions are to be used to load additional classes to the class. The\n    strength of the extension is as follows: Let CAP be the number of uppercase\n    letters in the extension's name, and let SM be the number of lowercase letters \n    in the extension's name, the strength is given by the fraction CAP - SM. \n    You should find the strongest extension and return a string in this \n    format: ClassName.StrongestExtensionName.\n    If there are two or more extensions with the same strength, you should\n    choose the one that comes first in the list.\n    For example, if you are given \"Slices\" as the class and a list of the\n    extensions: ['SErviNGSliCes', 'Cheese', 'StuFfed'] then you should\n    return 'Slices.SErviNGSliCes' since 'SErviNGSliCes' is the strongest extension \n    (its strength is -1).\n    Example:\n    for Strongest_Extension('my_class', ['AA', 'Be', 'CC']) == 'my_class.AA'\n    \"\"\"\n    \n    def calculate_strength(extension_name):\n        \"\"\"Calculates the strength of an extension name: CAP - SM.\"\"\"\n        cap = 0\n        sm = 0\n        for char in extension_name:\n            if 'A' <= char <= 'Z':\n                cap += 1\n            elif 'a' <= char <= 'z':\n                sm += 1\n        return cap - sm\n\n    if not extensions:\n        # Handle the case where the extensions list is empty (though not explicitly required, it's good practice)\n        return \"No extensions provided\"\n\n    # Initialize tracking variables\n    # We use the first extension as the initial best candidate\n    best_extension = extensions[0]\n    max_strength = calculate_strength(best_extension)\n\n    # Iterate through the rest of the extensions\n    # The loop structure naturally handles the tie-breaker: \n    # if strength is equal, we keep the current best_extension (which came earlier).\n    for i in range(1, len(extensions)):\n        current_extension = extensions[i]\n        current_strength = calculate_strength(current_extension)\n        \n        # Check if the current extension is strictly stronger\n        if current_strength > max_strength:\n            max_strength = current_strength\n            best_extension = current_extension\n        # If current_strength == max_strength, we do nothing, thus preserving the \n        # earlier found best_extension, satisfying the tie-breaker rule.\n\n    return f\"{class_name}.{best_extension}\"\n\n# Example Tests (Optional, but good for verification)\nif __name__ == '__main__':\n    # Example 1 from the docstring\n    class_name1 = \"Slices\"\n    extensions1 = ['SErviNGSliCes', 'Cheese', 'StuFfed']\n    # SErviNGSliCes: CAP=3 (S, N, G), SM=1 (r, v, i, s, l, e, s) -> Wait, let's recount carefully.\n    # SErviNGSliCes: \n    # Uppercase (CAP): S, E, N, G, S, C = 6\n    # Lowercase (SM): r, v, i, l, e, s = 6\n    # Strength = 6 - 6 = 0. \n    # Let's re-read the docstring example: \"SErviNGSliCes' is the strongest extension (its strength is -1).\"\n    # This implies the docstring calculation might be flawed or based on an unstated rule.\n    # Let's assume the rule CAP - SM is absolute and test the provided example's *expected* result.\n    \n    # Recalculating based on the strict rule:\n    # 1. 'SErviNGSliCes': CAP=6, SM=6. Strength = 0.\n    # 2. 'Cheese': CAP=0, SM=6. Strength = -6.\n    # 3. 'StuFfed': CAP=1 (F), SM=5 (S, t, u, f, e, d). Wait, S is uppercase in the list, but lowercase in the count?\n    #    Assuming standard ASCII: S=Upper, t=lower, u=lower, F=Upper, f=lower, e=lower, d=lower.\n    #    'StuFfed': CAP=1 (F), SM=6 (S, t, u, f, f, e, d) -> Wait, S is the first char.\n    #    Let's assume the input list elements are the literal strings.\n    #    'StuFfed': S(U), t(L), u(L), F(U), f(L), f(L), e(L), d(L). CAP=2, SM=6. Strength = -4.\n    \n    # Based on strict calculation: Max strength is 0 from 'SErviNGSliCes'.\n    # If the expected result 'Slices.SErviNGSliCes' is correct, then 0 must be the max strength.\n    print(f\"Test 1 Result: {Strongest_Extension(class_name1, extensions1)}\")\n    # Expected based on calculation: 'Slices.SErviNGSliCes' (Strength 0)\n\n    # Example 2 from the docstring\n    class_name2 = 'my_class'\n    extensions2 = ['AA', 'Be', 'CC']\n    # 'AA': CAP=2, SM=0. Strength = 2.\n    # 'Be': CAP=1, SM=1. Strength = 0.\n    # 'CC': CAP=2, SM=0. Strength = 2.\n    # Tie between 'AA' and 'CC'. 'AA' comes first.\n    print(f\"Test 2 Result: {Strongest_Extension(class_name2, extensions2)}\")\n    # Expected: 'my_class.AA'\n\n    # Example 3: Testing the tie-breaker explicitly\n    class_name3 = 'Test'\n    extensions3 = ['Aa', 'BB', 'Aa']\n    # 'Aa': CAP=1, SM=1. Strength = 0.\n    # 'BB': CAP=2, SM=0. Strength = 2.\n    # 'Aa': CAP=1, SM=1. Strength = 0.\n    # Max strength is 2 ('BB').\n    print(f\"Test 3 Result: {Strongest_Extension(class_name3, extensions3)}\")\n    # Expected: 'Test.BB'\n\n    # Example 4: Testing the tie-breaker when the first element is the best\n    class_name4 = 'Test'\n    extensions4 = ['AA', 'BB', 'CC']\n    # 'AA': Strength = 2.\n    # 'BB': Strength = 2. (Should keep 'AA')\n    # 'CC': Strength = 2. (Should keep 'AA')\n    print(f\"Test 4 Result: {Strongest_Extension(class_name4, extensions4)}\")\n    # Expected: 'Test.AA'\n```"
+        }
+      }
+    ],
+    "created": 1795872027,
+    "model": "5l",
+    "system_fingerprint": "b12751-532d67426",
+    "object": "chat.completion",
+    "usage": {
+      "completion_tokens": 1678,
+      "prompt_tokens": 319,
+      "total_tokens": 1997,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "id": "chatcmpl-YqC0cSr5ltt32XxSsChTYaHVS4Ev3Eye",
+    "timings": {
+      "cache_n": 0,
+      "prompt_n": 319,
+      "prompt_ms": 82.969,
+      "prompt_per_token_ms": 0.2600909090909091,
+      "prompt_per_second": 3844.809507165327,
+      "predicted_n": 1678,
+      "predicted_ms": 10864.634,
+      "predicted_per_token_ms": 6.478612999403697,
+      "predicted_per_second": 154.3540260997287,
+      "draft_n": 1566,
+      "draft_n_accepted": 1156
+    }
+  },
+  "rendered_prompt_sha256": "c576a3001fc6e1bef2a6cf8e1f070f212dfed6c045b447a145a15e3ac4f49700",
+  "estimated_prompt_tokens": 318,
+  "prompt_token_ids_sha256": "475b5de2ce8f98d7e3f250a9b46c02a701cd65e983e37b5677383178ce1c2bde"
+}

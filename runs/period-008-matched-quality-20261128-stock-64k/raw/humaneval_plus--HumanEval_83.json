@@ -1,0 +1,73 @@
+{
+  "suite": "humaneval_plus",
+  "id": "HumanEval/83",
+  "started_at": "2026-11-28T12:50:33.908801+00:00",
+  "ended_at": "2026-11-28T12:50:44.685467+00:00",
+  "seconds": 10.776679900009185,
+  "http_status": 200,
+  "request": {
+    "model": "stock",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Please provide a self-contained Python script that solves the following problem in a markdown code block:\n```python\ndef starts_one_ends(n):\n    \"\"\"\n    Given a positive integer n, return the count of the numbers of n-digit\n    positive integers that start or end with 1.\n    \"\"\"\n```"
+      }
+    ],
+    "temperature": 0,
+    "top_p": 1,
+    "top_k": 0,
+    "min_p": 0,
+    "seed": 42,
+    "cache_prompt": false,
+    "ignore_eos": false,
+    "presence_penalty": 0,
+    "frequency_penalty": 0,
+    "repeat_penalty": 1,
+    "stream": false,
+    "max_tokens": 2048,
+    "chat_template_kwargs": {
+      "enable_thinking": false
+    }
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": "Here is a self-contained Python script that solves the problem.\n\nThe problem asks for the count of $n$-digit positive integers that either start with 1 or end with 1.\n\nLet $S$ be the set of $n$-digit numbers that start with 1.\nLet $E$ be the set of $n$-digit numbers that end with 1.\nWe are looking for $|S \\cup E| = |S| + |E| - |S \\cap E|$.\n\n1.  **Total $n$-digit numbers:** The range is from $10^{n-1}$ to $10^n - 1$. There are $9 \\times 10^{n-1}$ such numbers.\n\n2.  **Numbers starting with 1 ($|S|$):**\n    The first digit is fixed as 1. The remaining $n-1$ digits can be any of $\\{0, 1, \\dots, 9\\}$.\n    $|S| = 1 \\times 10^{n-1}$.\n\n3.  **Numbers ending with 1 ($|E|$):**\n    The last digit is fixed as 1. The first digit cannot be 0 (since it's an $n$-digit number), so it has 9 choices ($\\{1, \\dots, 9\\}$). The remaining $n-2$ digits can be any of $\\{0, 1, \\dots, 9\\}$.\n    $|E| = 9 \\times 10^{n-2} \\times 1$.\n\n4.  **Numbers starting AND ending with 1 ($|S \\cap E|$):**\n    The first digit is 1, and the last digit is 1. The remaining $n-2$ digits can be any of $\\{0, 1, \\dots, 9\\}$.\n    $|S \\cap E| = 1 \\times 10^{n-2} \\times 1 = 10^{n-2}$.\n\n5.  **Total Count:**\n    $|S \\cup E| = |S| + |E| - |S \\cap E|$\n    $|S \\cup E| = 10^{n-1} + 9 \\cdot 10^{n-2} - 10^{n-2}$\n    $|S \\cup E| = 10^{n-1} + (9 - 1) \\cdot 10^{n-2}$\n    $|S \\cup E| = 10^{n-1} + 8 \\cdot 10^{n-2}$\n\nWe can simplify this further by factoring out $10^{n-2}$:\n$|S \\cup E| = 10 \\cdot 10^{n-2} + 8 \\cdot 10^{n-2}$\n$|S \\cup E| = (10 + 8) \\cdot 10^{n-2}$\n$|S \\cup E| = 18 \\cdot 10^{n-2}$\n\nThis formula holds for $n \\ge 2$.\n\n**Edge Case Check ($n=1$):**\nIf $n=1$, the numbers are $\\{1, 2, \\dots, 9\\}$.\nNumbers starting or ending with 1: $\\{1\\}$. Count = 1.\nFormula check: $18 \\cdot 10^{1-2} = 18 \\cdot 10^{-1} = 1.8$. The formula fails for $n=1$.\n\nFor $n=1$:\n$|S| = 1$ (the number 1)\n$|E| = 1$ (the number 1)\n$|S \\cap E| = 1$\nCount = $1 + 1 - 1 = 1$.\n\nThe implementation below handles the $n=1$ case separately and uses the derived formula for $n \\ge 2$.\n\n```python\ndef starts_one_ends(n):\n    \"\"\"\n    Given a positive integer n, return the count of the numbers of n-digit\n    positive integers that start or end with 1.\n    \"\"\"\n    if n <= 0:\n        raise ValueError(\"n must be a positive integer.\")\n    \n    # Case n=1: The only 1-digit number starting or ending with 1 is '1'.\n    if n == 1:\n        return 1\n    \n    # For n >= 2, we use the Principle of Inclusion-Exclusion:\n    # Count = |Starts with 1| + |Ends with 1| - |Starts with 1 AND Ends with 1|\n    \n    # 1. Numbers starting with 1: 1 * 10^(n-1)\n    count_starts_one = 10**(n - 1)\n    \n    # 2. Numbers ending with 1: \n    #    First digit (9 choices: 1-9), last digit (1 choice), middle (10^(n-2) choices)\n    count_ends_one = 9 * (10**(n - 2))\n    \n    # 3. Numbers starting AND ending with 1: \n    #    First digit (1 choice), last digit (1 choice), middle (10^(n-2) choices)\n    count_both = 10**(n - 2)\n    \n    total_count = count_starts_one + count_ends_one - count_both\n    \n    # Simplified formula check: 18 * 10^(n-2)\n    # total_count_simplified = 18 * (10**(n - 2))\n    # assert total_count == total_count_simplified\n    \n    return total_count\n\n# --- Testing the function ---\nif __name__ == '__main__':\n    test_cases = {\n        1: 1,      # Numbers: {1}. Count = 1\n        2: 19,     # Numbers: 10-19 (10), 21, 31, ..., 91 (8). Total = 18. Wait, 11 is counted twice.\n                      # S = {10, 11, ..., 19} (10)\n                      # E = {11, 21, ..., 91} (9)\n                      # S intersect E = {11} (1)\n                      # Total = 10 + 9 - 1 = 18.\n        3: 180,    # Formula: 18 * 10^(3-2) = 18 * 10 = 180\n        4: 1800,   # Formula: 18 * 10^(4-2) = 18 * 100 = 1800\n        5: 18000   # Formula: 18 * 10^(5-2) = 18 * 1000 = 18000\n    }\n\n    print(\"--- Testing starts_one_ends(n) ---\")\n    all_passed = True\n    for n, expected in test_cases.items():\n        result = starts_one_ends(n)\n        status = \"PASSED\" if result == expected else \"FAILED\"\n        print(f\"n={n}: Expected={expected}, Got={result} [{status}]\")\n        if result != expected:\n            all_passed = False\n            \n    if all_passed:\n        print(\"\\nAll provided test cases passed successfully.\")\n    else:\n        print(\"\\nSome test cases failed.\")\n```"
+        }
+      }
+    ],
+    "created": 1795870244,
+    "model": "stock",
+    "system_fingerprint": "b11960-8642541b2",
+    "object": "chat.completion",
+    "usage": {
+      "completion_tokens": 1716,
+      "prompt_tokens": 79,
+      "total_tokens": 1795,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "id": "chatcmpl-8xVeKSPCpmXEYAbY1wkRdfEAnVmFxDfd",
+    "timings": {
+      "cache_n": 0,
+      "prompt_n": 79,
+      "prompt_ms": 73.595,
+      "prompt_per_token_ms": 0.9315822784810126,
+      "prompt_per_second": 1073.4424892995448,
+      "predicted_n": 1716,
+      "predicted_ms": 10700.353,
+      "predicted_per_token_ms": 6.239272886297376,
+      "predicted_per_second": 160.27508625182742,
+      "draft_n": 1518,
+      "draft_n_accepted": 1210
+    }
+  },
+  "rendered_prompt_sha256": "d1b83516c9709ad37c073634a5e9c5fdb990677bab317edd350b26ef4760af59",
+  "estimated_prompt_tokens": 78,
+  "prompt_token_ids_sha256": "9e4cd735ebdc146fed9377079bc9d34f6baef6c236448398a56c781d47f686ff"
+}

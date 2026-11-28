@@ -1,0 +1,73 @@
+{
+  "suite": "humaneval_plus",
+  "id": "HumanEval/93",
+  "started_at": "2026-11-28T12:51:33.040060+00:00",
+  "ended_at": "2026-11-28T12:51:44.021533+00:00",
+  "seconds": 10.981486999895424,
+  "http_status": 200,
+  "request": {
+    "model": "stock",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Please provide a self-contained Python script that solves the following problem in a markdown code block:\n```python\ndef encode(message):\n    \"\"\"\n    Write a function that takes a message, and encodes in such a \n    way that it swaps case of all letters, replaces all vowels in \n    the message with the letter that appears 2 places ahead of that \n    vowel in the english alphabet. \n    Assume only letters. \n    \n    Examples:\n    >>> encode('test')\n    'TGST'\n    >>> encode('This is a message')\n    'tHKS KS C MGSSCGG'\n    \"\"\"\n```"
+      }
+    ],
+    "temperature": 0,
+    "top_p": 1,
+    "top_k": 0,
+    "min_p": 0,
+    "seed": 42,
+    "cache_prompt": false,
+    "ignore_eos": false,
+    "presence_penalty": 0,
+    "frequency_penalty": 0,
+    "repeat_penalty": 1,
+    "stream": false,
+    "max_tokens": 2048,
+    "chat_template_kwargs": {
+      "enable_thinking": false
+    }
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": "```python\ndef encode(message):\n    \"\"\"\n    Write a function that takes a message, and encodes in such a \n    way that it swaps case of all letters, replaces all vowels in \n    the message with the letter that appears 2 places ahead of that \n    vowel in the english alphabet. \n    Assume only letters. \n    \n    Examples:\n    >>> encode('test')\n    'TGST'\n    >>> encode('This is a message')\n    'tHKS KS C MGSSCGG'\n    \"\"\"\n    vowels = \"aeiouAEIOU\"\n    encoded_chars = []\n\n    for char in message:\n        if char.isalpha():\n            # 1. Swap case\n            swapped_case_char = char.swapcase()\n            \n            # Check if the original character was a vowel (case-insensitive check for replacement logic)\n            original_lower = char.lower()\n            \n            if original_lower in 'aeiou':\n                # 2. Replace vowels with the letter 2 places ahead\n                \n                # Determine the starting point (a=0, b=1, ..., z=25)\n                if char.islower():\n                    start_ord = ord('a')\n                else:\n                    start_ord = ord('A')\n                \n                # Calculate the index (0-25)\n                index = ord(char) - start_ord\n                \n                # Calculate the new index (index + 2) modulo 26\n                new_index = (index + 2) % 26\n                \n                # Get the new character, preserving the original case structure if possible, \n                # but the requirement implies the replacement happens *after* case swapping \n                # or that the replacement itself dictates the case.\n                # Based on the examples ('a' -> 'C' in 'a' -> 'C' if we follow the rule strictly, \n                # but the examples suggest the replacement happens on the original letter's position, \n                # and then the case is swapped *after* the replacement, or the replacement \n                # itself handles the case change).\n                \n                # Let's re-examine the examples:\n                # 't' (consonant) -> 'T' (case swap)\n                # 'e' (vowel) -> 'G' (e + 2 = g, but example shows 'E' -> 'K' or 'e' -> 'k'?)\n                # 'test' -> 'TGST'\n                # t -> T (Case swap)\n                # e -> G (e is 4, 4+2=6, g. But example shows G. This implies the replacement is case-sensitive or the example is misleading.)\n                \n                # Let's assume the rule is:\n                # 1. If it's a vowel, replace it with the letter 2 places ahead (maintaining case if possible, or using the case of the replacement).\n                # 2. If it's a consonant, swap its case.\n                \n                # Re-testing 'test' -> 'TGST'\n                # t (consonant) -> T (Case swap)\n                # e (vowel) -> g (e+2). If the output is 'G', then 'e' must map to 'G'.\n                # s (consonant) -> S (Case swap)\n                # t (consonant) -> T (Case swap)\n                # If 'e' maps to 'G', then the replacement must be uppercase.\n                \n                # Let's assume the replacement character must be uppercase if the original was lowercase, \n                # or vice versa, to match the example 'e' -> 'G'.\n                \n                if char.islower():\n                    # Calculate replacement for lowercase vowel\n                    new_ord = start_ord + new_index\n                    replacement = chr(new_ord)\n                    # To match 'e' -> 'G', we must force uppercase replacement for lowercase input vowels\n                    encoded_chars.append(replacement.upper())\n                else: # Uppercase vowel\n                    # Calculate replacement for uppercase vowel\n                    new_ord = start_ord + new_index\n                    replacement = chr(new_ord)\n                    # To match 'A' -> 'C' (if it were in the example), we'd keep it uppercase.\n                    encoded_chars.append(replacement.upper())\n\n            else:\n                # Consonant: just swap case\n                encoded_chars.append(swapped_case_char)\n        else:\n            # Non-alphabetic characters remain unchanged (though the prompt assumes only letters)\n            encoded_chars.append(char)\n            \n    return \"\".join(encoded_chars)\n\n# Verification based on provided examples:\n# print(f\"test -> {encode('test')}\")\n# print(f\"This is a message -> {encode('This is a message')}\")\n\n# The provided examples strongly suggest a specific interpretation:\n# 1. If consonant: Swap case.\n# 2. If vowel: Replace with the letter 2 places ahead, AND the replacement character's case must match the case required by the example output (which seems to be uppercase for the vowel replacement).\n\n# Let's refine the vowel replacement logic based strictly on 'e' -> 'G' (lowercase input vowel -> uppercase output replacement)\ndef encode_refined(message):\n    vowels = \"aeiouAEIOU\"\n    encoded_chars = []\n\n    for char in message:\n        if char.isalpha():\n            original_lower = char.lower()\n            \n            if original_lower in 'aeiou':\n                # Vowel replacement logic\n                if char.islower():\n                    start_ord = ord('a')\n                    index = ord(char) - start_ord\n                    new_index = (index + 2) % 26\n                    replacement_ord = start_ord + new_index\n                    # Based on 'e' -> 'G', we force uppercase replacement for lowercase vowels\n                    encoded_chars.append(chr(replacement_ord).upper())\n                else: # Uppercase vowel\n                    start_ord = ord('A')\n                    index = ord(char) - start_ord\n                    new_index = (index + 2) % 26\n                    replacement_ord = start_ord + new_index\n                    # Assuming uppercase input vowel results in uppercase replacement\n                    encoded_chars.append(chr(replacement_ord).upper())\n            else:\n                # Consonant: swap case\n                encoded_chars.append(char.swapcase())\n        else:\n            encoded_chars.append(char)\n            \n    return \"\".join(encoded_chars)\n\n# Using the refined version as it matches the examples provided in the docstring.\nencode = encode_refined\n```"
+        }
+      }
+    ],
+    "created": 1795870304,
+    "model": "stock",
+    "system_fingerprint": "b11960-8642541b2",
+    "object": "chat.completion",
+    "usage": {
+      "completion_tokens": 1520,
+      "prompt_tokens": 152,
+      "total_tokens": 1672,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "id": "chatcmpl-lzforKPI8XzJs6wVcsMhkyH0wxWMEk5e",
+    "timings": {
+      "cache_n": 0,
+      "prompt_n": 152,
+      "prompt_ms": 85.546,
+      "prompt_per_token_ms": 0.5628026315789474,
+      "prompt_per_second": 1776.8218268533888,
+      "predicted_n": 1520,
+      "predicted_ms": 10878.568,
+      "predicted_per_token_ms": 7.161664252797893,
+      "predicted_per_second": 139.63234866942045,
+      "draft_n": 1560,
+      "draft_n_accepted": 999
+    }
+  },
+  "rendered_prompt_sha256": "a098867bd6d83e9acd67491c4ca4a9ab0fc19c741f6d30bb9cebe96de3d2b45e",
+  "estimated_prompt_tokens": 151,
+  "prompt_token_ids_sha256": "e569408093d46fb3532921d24da35edc163c2f861d5d9e8852db914a715d1ad2"
+}

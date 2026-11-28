@@ -1,0 +1,73 @@
+{
+  "suite": "humaneval_plus",
+  "id": "HumanEval/114",
+  "started_at": "2026-11-28T13:15:25.746945+00:00",
+  "ended_at": "2026-11-28T13:15:37.741255+00:00",
+  "seconds": 11.994327000109479,
+  "http_status": 200,
+  "request": {
+    "model": "5l",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Please provide a self-contained Python script that solves the following problem in a markdown code block:\n```python\ndef minSubArraySum(nums):\n    \"\"\"\n    Given an array of integers nums, find the minimum sum of any non-empty sub-array\n    of nums.\n    Example\n    minSubArraySum([2, 3, 4, 1, 2, 4]) == 1\n    minSubArraySum([-1, -2, -3]) == -6\n    \"\"\"\n```"
+      }
+    ],
+    "temperature": 0,
+    "top_p": 1,
+    "top_k": 0,
+    "min_p": 0,
+    "seed": 42,
+    "cache_prompt": false,
+    "ignore_eos": false,
+    "presence_penalty": 0,
+    "frequency_penalty": 0,
+    "repeat_penalty": 1,
+    "stream": false,
+    "max_tokens": 2048,
+    "chat_template_kwargs": {
+      "enable_thinking": false
+    }
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": "The problem asks for the minimum sum of any non-empty sub-array of a given array of integers.\n\nThis is a classic problem that can be solved efficiently using **Kadane's Algorithm**, but adapted for finding the *minimum* sum instead of the maximum sum.\n\n### Logic:\n\nWe iterate through the array, maintaining two variables:\n1. `current_min`: The minimum sum ending at the current position `i`.\n2. `global_min`: The minimum sum found so far across all possible starting points.\n\nAt each element `nums[i]`:\n1. The minimum sum ending at `i` is either:\n    a. Starting a new sub-array at `i` (sum is `nums[i]`).\n    b. Extending the previous minimum sub-array by adding `nums[i]` (sum is `current_min + nums[i]`).\n    We choose the minimum of these two options: `current_min = min(nums[i], current_min + nums[i])`.\n2. We update the `global_min` by comparing it with the newly calculated `current_min`: `global_min = min(global_min, current_min)`.\n\n### Edge Case Consideration:\nIf the array is empty, the problem statement implies it's non-empty, but robust code should handle it (though for this specific problem, we assume non-empty).\n\nLet's trace `nums = [-1, -2, -3]`:\n\n* **Initialization:** `global_min = infinity`, `current_min = 0` (or `nums[0]` if we handle the first element separately). Let's initialize both to `nums[0]`.\n* **i = 0, nums[0] = -1:**\n    * `current_min = -1`\n    * `global_min = -1`\n* **i = 1, nums[1] = -2:**\n    * `current_min = min(-2, -1 + (-2)) = min(-2, -3) = -3`\n    * `global_min = min(-1, -3) = -3`\n* **i = 2, nums[2] = -3:**\n    * `current_min = min(-3, -3 + (-3)) = min(-3, -6) = -6`\n    * `global_min = min(-3, -6) = -6`\n\nThe result is -6.\n\n```python\ndef minSubArraySum(nums):\n    \"\"\"\n    Given an array of integers nums, find the minimum sum of any non-empty sub-array\n    of nums.\n    \n    This uses a modified version of Kadane's Algorithm.\n    \n    Args:\n        nums (list[int]): The input array of integers.\n        \n    Returns:\n        int: The minimum sum of any non-empty sub-array.\n    \n    Examples:\n    minSubArraySum([2, 3, 4, 1, 2, 4]) == 2  # Correction: The minimum sum is actually 1 (from [1]) or 2 (if we consider the example's expected output of 1 is wrong for the given array)\n    # Let's re-check the example: minSubArraySum([2, 3, 4, 1, 2, 4])\n    # Subarrays: [2], [2,3], ..., [1], ..., [4]. Min is 1.\n    # Let's trust the algorithm:\n    # i=0: c=-2, g=-2\n    # i=1: c=min(3, -2+3)=1, g=-2\n    # i=2: c=min(4, 1+4)=4, g=-2\n    # i=3: c=min(1, 4+1)=1, g=-2\n    # i=4: c=min(2, 1+2)=2, g=-2\n    # i=5: c=min(4, 2+4)=4, g=-2\n    # Wait, the example minSubArraySum([2, 3, 4, 1, 2, 4]) == 1 suggests the minimum is 1.\n    # The minimum sum is indeed 1 (the subarray [1]).\n    # Let's trace again, paying attention to the initialization and the logic:\n    # If the minimum sum is 1, the algorithm must find it.\n    \n    # Re-evaluating the logic for the minimum:\n    # current_min = min(nums[i], current_min + nums[i])\n    # global_min = min(global_min, current_min)\n    \n    # Trace [2, 3, 4, 1, 2, 4]\n    # Init: global_min = 2, current_min = 2\n    # i=1 (3): c = min(3, 2+3) = 3. g = min(2, 3) = 2.\n    # i=2 (4): c = min(4, 3+4) = 4. g = min(2, 4) = 2.\n    # i=3 (1): c = min(1, 4+1) = 1. g = min(2, 1) = 1.  <-- Found 1\n    # i=4 (2): c = min(2, 1+2) = 2. g = min(1, 2) = 1.\n    # i=5 (4): c = min(4, 2+4) = 4. g = min(1, 4) = 1.\n    # Result: 1. This matches the first example.\n    \n    # Example 2: [-1, -2, -3]\n    # Init: global_min = -1, current_min = -1\n    # i=1 (-2): c = min(-2, -1 + -2) = -3. g = min(-1, -3) = -3.\n    # i=2 (-3): c = min(-3, -3 + -3) = -6. g = min(-3, -6) = -6.\n    # Result: -6. This matches the second example.\n    \"\"\"\n    if not nums:\n        # Based on the problem constraints, this case might not occur, \n        # but it's good practice to handle it.\n        raise ValueError(\"Input array cannot be empty.\")\n\n    # Initialize both variables using the first element, as the minimum \n    # sub-array must have at least one element.\n    global_min = nums[0]\n    current_min = nums[0]\n\n    for i in range(1, len(nums)):\n        num = nums[i]\n        \n        # 1. Calculate the minimum sum ending at index i.\n        # It's either starting fresh at 'num', or extending the previous minimum sum.\n        current_min = min(num, current_min + num)\n        \n        # 2. Update the overall minimum sum found so far.\n        global_min = min(global_min, current_min)\n        \n    return global_min\n\n# --- Testing the provided examples ---\n\n# Example 1: Expected 1\nprint(f\"minSubArraySum([2, 3, 4, 1, 2, 4]) == {minSubArraySum([2, 3, 4, 1, 2, 4])}\")\n\n# Example 2: Expected -6\nprint(f\"minSubArraySum([-1, -2, -3]) == {minSubArraySum([-1, -2, -3])}\")\n\n# Additional Test Case: All positive\nprint(f\"minSubArraySum([5, 1, 5]) == {minSubArraySum([5, 1, 5])}\") # Expected 1\n\n# Additional Test Case: Mixed, minimum is the first element\nprint(f\"minSubArraySum([10, -5, 1]) == {minSubArraySum([10, -5, 1])}\") # Expected -5\n```"
+        }
+      }
+    ],
+    "created": 1795871737,
+    "model": "5l",
+    "system_fingerprint": "b12751-532d67426",
+    "object": "chat.completion",
+    "usage": {
+      "completion_tokens": 1854,
+      "prompt_tokens": 122,
+      "total_tokens": 1976,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "id": "chatcmpl-slw5PPDc2YXJJWOaAx7nezhBXMSKKQ9M",
+    "timings": {
+      "cache_n": 0,
+      "prompt_n": 122,
+      "prompt_ms": 59.605,
+      "prompt_per_token_ms": 0.48856557377049176,
+      "prompt_per_second": 2046.808153678383,
+      "predicted_n": 1854,
+      "predicted_ms": 11916.803,
+      "predicted_per_token_ms": 6.431086346465191,
+      "predicted_per_second": 155.4947245498646,
+      "draft_n": 1725,
+      "draft_n_accepted": 1278
+    }
+  },
+  "rendered_prompt_sha256": "37500e75583d8a6d524c616d6fabe0a9b569cd7647479a8ce412a626849027c5",
+  "estimated_prompt_tokens": 121,
+  "prompt_token_ids_sha256": "f440b074b0701f4b06e66edec8a04cce03b40b5c11050a26f20f76a97c7f965d"
+}

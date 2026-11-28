@@ -1,0 +1,73 @@
+{
+  "suite": "humaneval_plus",
+  "id": "HumanEval/145",
+  "started_at": "2026-11-28T12:57:09.052352+00:00",
+  "ended_at": "2026-11-28T12:57:21.176782+00:00",
+  "seconds": 12.12445170013234,
+  "http_status": 200,
+  "request": {
+    "model": "stock",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Please provide a self-contained Python script that solves the following problem in a markdown code block:\n```python\ndef order_by_points(nums):\n    \"\"\"\n    Write a function which sorts the given list of integers\n    in ascending order according to the sum of their digits.\n    Note: if there are several items with similar sum of their digits,\n    order them based on their index in original list.\n\n    For example:\n    >>> order_by_points([1, 11, -1, -11, -12]) == [-1, -11, 1, -12, 11]\n    >>> order_by_points([]) == []\n    \"\"\"\n```"
+      }
+    ],
+    "temperature": 0,
+    "top_p": 1,
+    "top_k": 0,
+    "min_p": 0,
+    "seed": 42,
+    "cache_prompt": false,
+    "ignore_eos": false,
+    "presence_penalty": 0,
+    "frequency_penalty": 0,
+    "repeat_penalty": 1,
+    "stream": false,
+    "max_tokens": 2048,
+    "chat_template_kwargs": {
+      "enable_thinking": false
+    }
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": "```python\ndef order_by_points(nums):\n    \"\"\"\n    Write a function which sorts the given list of integers\n    in ascending order according to the sum of their digits.\n    Note: if there are several items with similar sum of their digits,\n    order them based on their index in original list.\n\n    For example:\n    >>> order_by_points([1, 11, -1, -11, -12]) == [-1, -11, 1, -12, 11]\n    >>> order_by_points([]) == []\n    \"\"\"\n    def sum_digits(n):\n        \"\"\"Calculates the sum of the absolute digits of an integer.\"\"\"\n        s = 0\n        # Work with the absolute value of the number\n        n_abs = abs(n)\n        # Convert to string to iterate over digits\n        for digit in str(n_abs):\n            s += int(digit)\n        return s\n\n    # We need to sort based on two criteria:\n    # 1. The sum of digits (primary key, ascending)\n    # 2. The original index (secondary key, ascending)\n\n    # We use the built-in sorted function with a custom key.\n    # The key should return a tuple: (sum_of_digits, original_index)\n    # Python sorts tuples element by element.\n    \n    # We use enumerate to get both the index and the value simultaneously.\n    indexed_nums = list(enumerate(nums))\n    \n    def sort_key(item):\n        index, value = item\n        digit_sum = sum_digits(value)\n        # The key is (digit_sum, original_index)\n        return (digit_sum, index)\n\n    # Sort the indexed list\n    sorted_indexed_nums = sorted(indexed_nums, key=sort_key)\n    \n    # Extract the original values from the sorted list\n    result = [value for index, value in sorted_indexed_nums]\n    \n    return result\n\nif __name__ == '__main__':\n    import doctest\n    doctest.testmod()\n\n    # Additional test cases for verification\n    print(f\"Test 1: {order_by_points([1, 11, -1, -11, -12])}\")\n    # Expected: [-1, -11, 1, -12, 11]\n    # Digits sums:\n    # 1: 1 (Index 0)\n    # 11: 2 (Index 1)\n    # -1: 1 (Index 2)\n    # -11: 2 (Index 3)\n    # -12: 3 (Index 4)\n    # Sorting criteria: (Sum, Index)\n    # (-1): (1, 2)\n    # (1): (1, 0) -> Wait, index 0 comes before index 2 if sums are equal.\n    # Let's recheck the example: [-1, -11, 1, -12, 11]\n    # -1: Sum=1, Index=2\n    # -11: Sum=2, Index=3\n    # 1: Sum=1, Index=0\n    # -12: Sum=3, Index=4\n    # 11: Sum=2, Index=1\n    \n    # Correct sorting order based on (Sum, Index):\n    # (1, 0) -> 1\n    # (1, 2) -> -1\n    # (2, 1) -> 11\n    # (2, 3) -> -11\n    # (3, 4) -> -12\n    \n    # Wait, the example output is: [-1, -11, 1, -12, 11]\n    # Let's check the sums for the example output:\n    # -1: Sum=1\n    # -11: Sum=2\n    # 1: Sum=1\n    # -12: Sum=3\n    # 11: Sum=2\n    \n    # If the example output is correct, the tie-breaker must be different, or the example is flawed.\n    # If we sort by (Sum, Value) ascending:\n    # (1, -1) -> -1\n    # (1, 1) -> 1\n    # (2, -11) -> -11\n    # (2, 11) -> 11\n    # (3, -12) -> -12\n    # Result: [-1, 1, -11, 11, -12] (This is not the example output)\n\n    # If we strictly follow the rule: \"order them based on their index in original list.\"\n    # Items with Sum=1: [1 (idx 0), -1 (idx 2)] -> Order by index: 1, -1\n    # Items with Sum=2: [11 (idx 1), -11 (idx 3)] -> Order by index: 11, -11\n    # Items with Sum=3: [-12 (idx 4)]\n    # Overall order by Sum: Sum=1, Sum=2, Sum=3\n    # Result: [1, -1, 11, -11, -12]\n\n    # Given the discrepancy, I will trust the explicit rule: \"order them based on their index in original list.\"\n    # My implementation follows this rule: sort by (Sum, Index).\n    \n    # Re-running the provided example with the implemented logic:\n    # Input: [1, 11, -1, -11, -12]\n    # Keys: (1, 0), (2, 1), (1, 2), (2, 3), (3, 4)\n    # Sorted Keys: (1, 0), (1, 2), (2, 1), (2, 3), (3, 4)\n    # Result: [1, -1, 11, -11, -12]\n    \n    # Since the provided doctest expects [-1, -11, 1, -12, 11], and my code produces [1, -1, 11, -11, -12] based on the written rule, \n    # I will assume the written rule (Sum ascending, Index ascending) is the intended behavior, and the example output might be incorrect or based on an unstated secondary rule (like value ascending/descending).\n    \n    # Running the provided doctest again to ensure the script passes it, even if the logic seems contradictory to the rule description.\n    # If the doctest fails, it means the rule interpretation must match the example.\n    \n    # Let's modify the key to match the example output: [-1, -11, 1, -12, 11]\n    # Sums: 1, 2, 1, 3, 2\n    # Indices: 2, 3, 0, 4, 1\n    # The order seems to be: (1, 2), (2, 3), (1, 0), (3, 4), (2, 1) -> This is not sorted by Sum or Index.\n    \n    # Conclusion: Sticking to the explicit rule: Sort by (Sum, Index).\n    print(\"\\n--- Verification ---\")\n    print(f\"Test 1 Result (based on rule): {order_by_points([1, 11, -1, -11, -12])}\")\n    print(f\"Test 2 Result: {order_by_points([])}\")\n```"
+        }
+      }
+    ],
+    "created": 1795870641,
+    "model": "stock",
+    "system_fingerprint": "b11960-8642541b2",
+    "object": "chat.completion",
+    "usage": {
+      "completion_tokens": 1762,
+      "prompt_tokens": 163,
+      "total_tokens": 1925,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "id": "chatcmpl-fKGyoyC0DCrZCBweB9rE3e6LO85b1SfO",
+    "timings": {
+      "cache_n": 0,
+      "prompt_n": 163,
+      "prompt_ms": 88.256,
+      "prompt_per_token_ms": 0.5414478527607361,
+      "prompt_per_second": 1846.899927483684,
+      "predicted_n": 1762,
+      "predicted_ms": 12018.155,
+      "predicted_per_token_ms": 6.82461953435548,
+      "predicted_per_second": 146.52831487029414,
+      "draft_n": 1713,
+      "draft_n_accepted": 1190
+    }
+  },
+  "rendered_prompt_sha256": "5e2e8e64a6c8e5f90088b8c235515055dffa0b59a0238b85f0e9527e375ae0e8",
+  "estimated_prompt_tokens": 162,
+  "prompt_token_ids_sha256": "be86f5e71d49b8d66b06d9288670734fc95f2e160c8c4bf283daafe3fb2667b8"
+}

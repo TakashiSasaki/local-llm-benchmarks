@@ -1,0 +1,73 @@
+{
+  "suite": "humaneval_plus",
+  "id": "HumanEval/93",
+  "started_at": "2026-11-28T13:13:17.292986+00:00",
+  "ended_at": "2026-11-28T13:13:32.184462+00:00",
+  "seconds": 14.89149730000645,
+  "http_status": 200,
+  "request": {
+    "model": "5l",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Please provide a self-contained Python script that solves the following problem in a markdown code block:\n```python\ndef encode(message):\n    \"\"\"\n    Write a function that takes a message, and encodes in such a \n    way that it swaps case of all letters, replaces all vowels in \n    the message with the letter that appears 2 places ahead of that \n    vowel in the english alphabet. \n    Assume only letters. \n    \n    Examples:\n    >>> encode('test')\n    'TGST'\n    >>> encode('This is a message')\n    'tHKS KS C MGSSCGG'\n    \"\"\"\n```"
+      }
+    ],
+    "temperature": 0,
+    "top_p": 1,
+    "top_k": 0,
+    "min_p": 0,
+    "seed": 42,
+    "cache_prompt": false,
+    "ignore_eos": false,
+    "presence_penalty": 0,
+    "frequency_penalty": 0,
+    "repeat_penalty": 1,
+    "stream": false,
+    "max_tokens": 2048,
+    "chat_template_kwargs": {
+      "enable_thinking": false
+    }
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "length",
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": "Here is the self-contained Python script that solves the problem in a markdown code block.\n\n```python\ndef encode(message: str) -> str:\n    \"\"\"\n    Encodes a message by:\n    1. Swapping the case of all letters.\n    2. Replacing all vowels (a, e, i, o, u, A, E, I, O, U) \n       with the letter that appears 2 places ahead of that vowel \n       in the English alphabet (wrapping around if necessary).\n    \n    Assumes the input contains only letters and spaces (based on examples).\n    \n    Examples:\n    >>> encode('test')\n    'TGST'\n    >>> encode('This is a message')\n    'tHKS KS C MGSSCGG'\n    \"\"\"\n    \n    # Define the vowels and the mapping for the shift\n    vowels = \"aeiouAEIOU\"\n    \n    # The shift is +2. We use the ASCII values for calculation.\n    # 'a' (97) -> 'c' (99)\n    # 'u' (117) -> 'w' (119)\n    # 'A' (65) -> 'C' (67)\n    \n    encoded_chars = []\n    \n    for char in message:\n        if not char.isalpha():\n            # If it's not a letter (e.g., space), keep it as is\n            encoded_chars.append(char)\n            continue\n        \n        original_char = char\n        \n        # 1. Check for vowel replacement first\n        if original_char in vowels:\n            is_lower = original_char.islower()\n            \n            # Determine the base ASCII value ('a' or 'A')\n            base = ord('a') if is_lower else ord('A')\n            \n            # Calculate the index of the vowel (0 for a/A, 1 for e/E, etc.)\n            vowel_index = vowels.find(original_char)\n            \n            # Calculate the new character's ASCII value: base + (index + 2)\n            # We must handle wrapping for the 5 vowels.\n            # The effective index for the shift is (vowel_index + 2) % 5\n            \n            # Since we are only shifting within the 5 vowels, we calculate the \n            # target vowel index:\n            target_vowel_index = (vowel_index + 2) % 5\n            \n            # Get the target vowel character (maintaining case)\n            target_vowel = vowels[target_vowel_index]\n            \n            # The replacement character is the target vowel, but we must \n            # apply the case swap *after* determining the replacement.\n            \n            # For simplicity and adherence to the examples (which show the \n            # replacement *is* the shifted vowel, and *then* the case swap \n            # happens on the *entire* result), we treat the replacement \n            # as the primary transformation, and the case swap as the \n            # final step on the *result* of the vowel replacement.\n            \n            # Let's re-examine the examples:\n            # 'a' (vowel) -> 'c' (2 ahead). Case swap on 'c' -> 'C' (if original was lower)\n            # 'e' (vowel) -> 'g' (2 ahead). Case swap on 'g' -> 'G' (if original was lower)\n            \n            # The problem description is slightly ambiguous: \n            # A) Does the case swap happen *after* the vowel replacement?\n            # B) Or does the case swap happen *instead* of the vowel replacement?\n            \n            # Example 1: 't' (consonant) -> 'T' (Case swap). 'e' (vowel) -> 'g' (2 ahead). Case swap on 'g' -> 'G'.\n            # 't' -> 'T'\n            # 'e' -> 'g' -> 'G'\n            # 's' -> 'S'\n            # 't' -> 'T'\n            # Result: 'TGST' (Matches example)\n            \n            # Conclusion: The process is sequential:\n            # 1. If vowel: Replace with (Vowel + 2).\n            # 2. If consonant: Keep as is.\n            # 3. Finally, swap the case of the result of Step 1 or Step 2.\n            \n            # Step 1: Vowel Replacement\n            # Calculate the target vowel character (maintaining case)\n            \n            # To maintain case correctly, we calculate the base ASCII for the target.\n            target_base = base\n            target_char_ord = target_base + 2\n            \n            # Since we are only shifting within the 5 vowels, we must use the \n            # actual alphabet position, not just the 5-vowel cycle.\n            # A -> C (A=0, C=2). E -> G (E=1, G=3). I -> K (I=2, K=4). O -> Q (O=3, Q=6). U -> W (U=4, W=7).\n            \n            # Let's use the full alphabet mapping for the shift, but only if it's a vowel.\n            \n            # 1. Get the base ASCII for the original char (A or a)\n            base_ord = ord('a') if is_lower else ord('A')\n            \n            # 2. Find the index of the original char in the alphabet (0-25)\n            original_alpha_index = ord(original_char) - base_ord\n            \n            # 3. Calculate the target index (shift + 2)\n            target_alpha_index = (original_alpha_index + 2) % 26\n            \n            # 4. Determine the replacement character (Vowel + 2)\n            replacement_ord = base_ord + target_alpha_index\n            replacement_char = chr(replacement_ord)\n            \n            # Step 3: Case Swap on the replacement character\n            if is_lower:\n                encoded_chars.append(replacement_char.upper())\n            else:\n                encoded_chars.append(replacement_char.lower())\n            \n        else:\n            # Consonant: Only perform case swap\n            if original_char.islower():\n                encoded_chars.append(original_char.upper())\n            else:\n                encoded_chars.append(original_char.lower())\n\n    return \"\".join(encoded_chars)\n\n# --- Testing the function with provided examples ---\n\n# Example 1: 'test'\n# t (consonant) -> T\n# e (vowel) -> g (index 1+2=3). Case swap on 'g' -> 'G'.\n# s (consonant) -> S\n# t (consonant) -> T\n# Expected: 'TGST'\nprint(f\"encode('test'): '{encode('test')}'\")\n\n# Example 2: 'This is a message'\n# T (consonant) -> t (Wait, example shows 't' for 'T'. This implies the case swap is *always* to lower if the original was upper, or the example is flawed.)\n# Let's re-examine 'This' -> 'tHKS'\n# T (Upper) -> t (Lower) -> This suggests the case swap is always to lower if the original was upper, OR the case swap is simply: if original is upper, result is lower; if original is lower, result is upper.\n# T (Upper) -> t (Lower)\n# h (Lower) -> H (Upper)\n# i (vowel) -> k (index 2+2=4). Case swap on 'k' -> 'K'.\n# s (Lower) -> S (Upper)\n# Result for 'This': 'tHKS' (Matches example)\n\n# Revised Case Swap Rule based on 'This' -> 'tHKS':\n# 1. If original is Upper: Result is lower.\n# 2. If original is Lower: Result is upper.\n# 3. If non-letter: Unchanged.\n\ndef encode_revised(message: str) -> str:\n    \"\"\"\n    Revised implementation based on observed case swap pattern:\n    - If original is Upper: Result is lower.\n    - If original is Lower: Result is upper.\n    - Vowel replacement: Vowel + 2, then apply the case swap rule.\n    \"\"\"\n    encoded_chars = []\n    \n    for char in message:\n        if not char.isalpha():\n            encoded_chars.append(char)\n            continue\n        \n        original_char = char\n        is_upper = original_char.isupper()\n        is_lower = original_char.islower()\n        \n        if original_char.isalpha():\n            # 1. Determine the base character for the transformation\n            \n            if original_char.lower() in \"aeiou\":\n                # Vowel Replacement: Vowel"
+        }
+      }
+    ],
+    "created": 1795871612,
+    "model": "5l",
+    "system_fingerprint": "b12751-532d67426",
+    "object": "chat.completion",
+    "usage": {
+      "completion_tokens": 2048,
+      "prompt_tokens": 152,
+      "total_tokens": 2200,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "id": "chatcmpl-jiOj3ctN4bETlHAoNVwJwSCHjVI2kXQD",
+    "timings": {
+      "cache_n": 0,
+      "prompt_n": 152,
+      "prompt_ms": 61.32,
+      "prompt_per_token_ms": 0.40342105263157896,
+      "prompt_per_second": 2478.7997390737114,
+      "predicted_n": 2048,
+      "predicted_ms": 14812.777,
+      "predicted_per_token_ms": 7.23633463605276,
+      "predicted_per_second": 138.19150858748498,
+      "draft_n": 2149,
+      "draft_n_accepted": 1330
+    }
+  },
+  "rendered_prompt_sha256": "a098867bd6d83e9acd67491c4ca4a9ab0fc19c741f6d30bb9cebe96de3d2b45e",
+  "estimated_prompt_tokens": 151,
+  "prompt_token_ids_sha256": "e569408093d46fb3532921d24da35edc163c2f861d5d9e8852db914a715d1ad2"
+}

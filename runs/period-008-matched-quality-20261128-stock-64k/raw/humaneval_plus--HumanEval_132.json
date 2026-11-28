@@ -1,0 +1,73 @@
+{
+  "suite": "humaneval_plus",
+  "id": "HumanEval/132",
+  "started_at": "2026-11-28T12:55:44.423321+00:00",
+  "ended_at": "2026-11-28T12:56:00.075444+00:00",
+  "seconds": 15.652136499993503,
+  "http_status": 200,
+  "request": {
+    "model": "stock",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Please provide a self-contained Python script that solves the following problem in a markdown code block:\n```python\ndef is_nested(string):\n    '''\n    Create a function that takes a string as input which contains only square brackets.\n    The function should return True if and only if there is a valid subsequence of brackets \n    where at least one bracket in the subsequence is nested.\n\n    is_nested('[[]]') ➞ True\n    is_nested('[]]]]]]][[[[[]') ➞ False\n    is_nested('[][]') ➞ False\n    is_nested('[]') ➞ False\n    is_nested('[[][]]') ➞ True\n    is_nested('[[]][[') ➞ True\n    '''\n```"
+      }
+    ],
+    "temperature": 0,
+    "top_p": 1,
+    "top_k": 0,
+    "min_p": 0,
+    "seed": 42,
+    "cache_prompt": false,
+    "ignore_eos": false,
+    "presence_penalty": 0,
+    "frequency_penalty": 0,
+    "repeat_penalty": 1,
+    "stream": false,
+    "max_tokens": 2048,
+    "chat_template_kwargs": {
+      "enable_thinking": false
+    }
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "length",
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": "The problem asks to determine if a string composed only of square brackets contains a \"nested\" subsequence. A nested structure implies that at some point, a pair of brackets encloses another pair, like `[[]]`.\n\nThe key insight here is to realize what constitutes a non-nested structure. A string of brackets is non-nested if it is a sequence of adjacent, non-overlapping, and non-enclosing pairs, like `[][]` or `[]`.\n\nIf we can find *any* instance where a pair of brackets encloses another pair, the function should return `True`.\n\nWe can use a stack-based approach, similar to checking for balanced parentheses, but we need to track the depth.\n\n1. **Depth Tracking:** Iterate through the string. Increment a counter (depth) for every opening bracket `[` and decrement it for every closing bracket `]`.\n2. **Nesting Condition:** Nesting occurs when we encounter an opening bracket `[` when the current depth is already $\\ge 1$. If the depth is 0, the new `[` starts a top-level sequence. If the depth is 1 or more, the new `[` is inside an existing structure, which implies nesting *if* that structure is eventually closed.\n\nHowever, the requirement is simpler: \"return True if and only if there is a valid subsequence of brackets where at least one bracket in the subsequence is nested.\"\n\nA structure is nested if there exists a substring of the form `[...[...]...]...]`.\n\nLet's re-examine the examples:\n* `is_nested('[[]]')` $\\rightarrow$ True. The inner `[]` is nested inside the outer `[]`.\n* `is_nested('[][]')` $\\rightarrow$ False. Two adjacent, non-nested pairs.\n* `is_nested('[]')` $\\rightarrow$ False. A single pair, not nested.\n* `is_nested('[[][]]')` $\\rightarrow$ True. The first `[` encloses `[]`, and the second `[` encloses `[]`.\n\nThis suggests we need to find if there is any pair of brackets `[...]` where the content inside is *not* empty and *not* just a sequence of adjacent, non-nested pairs.\n\nA simpler interpretation that matches the examples: **Nesting exists if and only if the maximum depth reached during a valid traversal is greater than 1.**\n\nLet's test this depth hypothesis:\n1. `[[]]`: Depth sequence: 1 $\\to$ 2 $\\to$ 1 $\\to$ 0. Max depth = 2. $\\rightarrow$ True. (Matches)\n2. `[]]]]]]][[[[[]`: This string is invalidly balanced, but we must process it.\n   * `[`: Depth 1\n   * `]`: Depth 0\n   * `]`: Depth -1 (Invalid, but we track it)\n   * ...\n   * `[`: Depth 0 $\\to$ 1\n   * ...\n   * `[`: Depth 4\n   * `]`: Depth 3\n   * ...\n   If we only track depth for *valid* nesting, we should only care about the maximum depth achieved during a balanced traversal.\n\nLet's stick to the definition: **Nesting exists if there is a substring `[...X...]` where $X$ itself contains brackets.**\n\nIf we use a stack to track open brackets:\n1. When we see `[`, push it onto the stack.\n2. When we see `]`, pop the stack.\n3. If we pop an element, we have closed a pair. If the stack size *before* the pop was $\\ge 1$, it means the pair we just closed was nested inside another pair.\n\nLet's refine the stack approach:\n\nWe need to track if any pair we close was itself enclosed by another pair.\n\nInitialize `is_nested_flag = False`.\nUse a stack to track the *depth* of the current scope.\n\n1. If `[`: Push the current depth onto the stack, and increment the depth counter.\n2. If `]`: Decrement the depth counter. If the depth *before* decrementing was $\\ge 2$, it means the pair we just closed was nested inside at least one other pair. Set `is_nested_flag = True`. Then, pop the depth from the stack.\n\nWait, this is getting complicated because we are mixing depth tracking with stack operations.\n\n**The simplest robust method is tracking the maximum depth achieved.**\n\nIf the maximum depth reached during the traversal is $D_{max}$, then:\n* $D_{max} = 1$: Only sequences like `[]` or `[][]` are possible. No nesting.\n* $D_{max} \\ge 2$: At least one pair must enclose another pair (e.g., `[[]]`).\n\nLet's re-test the examples using $D_{max}$:\n\n1. `is_nested('[[]]')`: Depths: 1, 2, 1, 0. $D_{max}=2$. $\\rightarrow$ True. (Correct)\n2. `is_nested('[]]]]]]][[[[[]')`:\n   * `[`: 1\n   * `]`: 0\n   * `]`: -1 (We must handle negative depth, but for $D_{max}$, we just track the highest positive value reached).\n   * ...\n   * `[`: 1, 2, 3, 4, 5. $D_{max}=5$. $\\rightarrow$ True?\n   The example says this should be **False**. This means the simple maximum depth approach is incorrect because the input string might be unbalanced, and the definition requires a *valid subsequence*.\n\nIf the string is unbalanced, we cannot guarantee a \"valid subsequence\" that demonstrates nesting based purely on the maximum depth of the entire string.\n\n**Revisiting the definition:** \"return True if and only if there is a **valid subsequence** of brackets where at least one bracket in the subsequence is nested.\"\n\nA valid subsequence must be balanced. If the string contains *any* balanced subsequence that is nested, we return True.\n\nThe smallest nested structure is `[[]]`. If we find `[...[...]...]`, we are done.\n\nIf we find any substring that is balanced and has a depth $\\ge 2$, we are done.\n\nLet's iterate through all possible substrings and check if they are balanced and have a max depth $\\ge 2$. This is $O(N^3)$ or $O(N^2)$ depending on the check, which is acceptable for typical constraints.\n\n**Algorithm using Substring Check:**\n1. Iterate over all start indices $i$ from $0$ to $N-1$.\n2. Iterate over all end indices $j$ from $i$ to $N-1$.\n3. Consider the substring $S = \\text{string}[i:j+1]$.\n4. Check if $S$ is balanced and if its maximum depth is $\\ge 2$.\n    a. Initialize `depth = 0`, `is_balanced = True`, `max_depth = 0`.\n    b. Iterate through $S$:\n        i. If char is `[`: `depth += 1`, `max_depth = max(max_depth, depth)`.\n        ii. If char is `]`: `depth -= 1`.\n        iii. If `depth < 0`: `is_balanced = False`, break.\n    c. After iteration: If `is_balanced` and `depth == 0` (meaning it's balanced) AND `max_depth >= 2`, return `True`.\n5. If the loops complete, return `False`.\n\nLet's test this robust approach:\n\n1. `is_nested('[[]]')` (N=4)\n   * Substring `[[]]` (i=0, j=3): Depths: 1, 2, 1, 0. Balanced, $D_{max}=2$. $\\rightarrow$ **True**. (Correct)\n\n2. `is_nested('[][]')` (N=4)\n   * Substring `[]` (i=0, j=1): Depths: 1, 0. Balanced, $D_{max}=1$.\n   * Substring `[][]` (i=0, j=3): Depths: 1, 0, 1, 0. Balanced, $D_{max}=1$.\n   * No substring yields $D_{max} \\ge 2$. $\\rightarrow$ **False**. (Correct)\n\n3. `is_nested('[]')` (N=2)\n   * Substring `[]`: $D_{max}=1$. $\\rightarrow$ **False**. (Correct)\n\n4. `is_nested('[[][]]')` (N=6)\n   * Substring `[[][]]` (i=0, j=5): Depths: 1, 2, 1, 2, 1, 0. Balanced, $D_{max}=2$. $\\rightarrow$ **True**. (Correct)\n\n5. `is_nested('[[]][[')` (N=6)\n   * Substring `[[]]` (i=0, j=3): $D_{max}=2$. $\\rightarrow$ **True**. (Correct)\n\n6. `is_nested('[]]]]]]][[[[[]')` (N=14)\n   "
+        }
+      }
+    ],
+    "created": 1795870560,
+    "model": "stock",
+    "system_fingerprint": "b11960-8642541b2",
+    "object": "chat.completion",
+    "usage": {
+      "completion_tokens": 2048,
+      "prompt_tokens": 170,
+      "total_tokens": 2218,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "id": "chatcmpl-MveZlJ7cGooJd2Xtc4QjBBAHy9llm8SJ",
+    "timings": {
+      "cache_n": 0,
+      "prompt_n": 170,
+      "prompt_ms": 94.461,
+      "prompt_per_token_ms": 0.5556529411764706,
+      "prompt_per_second": 1799.6845258889914,
+      "predicted_n": 2048,
+      "predicted_ms": 15540.638,
+      "predicted_per_token_ms": 7.591909135319981,
+      "predicted_per_second": 131.7191739489717,
+      "draft_n": 2228,
+      "draft_n_accepted": 1304
+    }
+  },
+  "rendered_prompt_sha256": "bd346231273a6dc33568d2560bd29a9786c2ba69eae422e419c84c5163a3d722",
+  "estimated_prompt_tokens": 169,
+  "prompt_token_ids_sha256": "8a47d0cc21bd2980b5ad22303d658b2e253978fa27cf9503a294b3d79f7fea9e"
+}

@@ -1,0 +1,73 @@
+{
+  "suite": "humaneval_plus",
+  "id": "HumanEval/124",
+  "started_at": "2026-11-28T13:16:46.127308+00:00",
+  "ended_at": "2026-11-28T13:16:56.753967+00:00",
+  "seconds": 10.626673699822277,
+  "http_status": 200,
+  "request": {
+    "model": "5l",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Please provide a self-contained Python script that solves the following problem in a markdown code block:\n```python\ndef valid_date(date):\n    \"\"\"You have to write a function which validates a given date string and\n    returns True if the date is valid otherwise False.\n    The date is valid if all of the following rules are satisfied:\n    1. The date string is not empty.\n    2. The number of days is not less than 1 or higher than 31 days for months 1,3,5,7,8,10,12. And the number of days is not less than 1 or higher than 30 days for months 4,6,9,11. And, the number of days is not less than 1 or higher than 29 for the month 2.\n    3. The months should not be less than 1 or higher than 12.\n    4. The date should be in the format: mm-dd-yyyy\n\n    for example: \n    valid_date('03-11-2000') => True\n\n    valid_date('15-01-2012') => False\n\n    valid_date('04-0-2040') => False\n\n    valid_date('06-04-2020') => True\n\n    valid_date('06/04/2020') => False\n    \"\"\"\n```"
+      }
+    ],
+    "temperature": 0,
+    "top_p": 1,
+    "top_k": 0,
+    "min_p": 0,
+    "seed": 42,
+    "cache_prompt": false,
+    "ignore_eos": false,
+    "presence_penalty": 0,
+    "frequency_penalty": 0,
+    "repeat_penalty": 1,
+    "stream": false,
+    "max_tokens": 2048,
+    "chat_template_kwargs": {
+      "enable_thinking": false
+    }
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": "Here is the self-contained Python script that solves the `valid_date` problem.\n\n```python\nimport re\n\ndef valid_date(date: str) -> bool:\n    \"\"\"\n    Validates a given date string according to specific rules.\n\n    The date is valid if:\n    1. The date string is not empty.\n    2. The format is strictly 'mm-dd-yyyy'.\n    3. Month (mm) is between 01 and 12.\n    4. Day (dd) is valid for the given month and year (handling month lengths and leap years).\n\n    Args:\n        date: The date string to validate.\n\n    Returns:\n        True if the date is valid, False otherwise.\n    \"\"\"\n    # Rule 1: The date string is not empty.\n    if not date:\n        return False\n\n    # Rule 4: The date should be in the format: mm-dd-yyyy\n    # Regex explanation:\n    # ^: start of string\n    # (\\d{2}): capture group 1 (Month) - exactly two digits\n    # -: literal hyphen\n    # (\\d{2}): capture group 2 (Day) - exactly two digits\n    # -: literal hyphen\n    # (\\d{4}): capture group 3 (Year) - exactly four digits\n    # $: end of string\n    pattern = r\"^(\\d{2})-(\\d{2})-(\\d{4})$\"\n    match = re.match(pattern, date)\n\n    if not match:\n        # This handles cases like '06/04/2020' or incorrect length/format\n        return False\n\n    try:\n        month_str, day_str, year_str = match.groups()\n        month = int(month_str)\n        day = int(day_str)\n        year = int(year_str)\n    except ValueError:\n        # Should not happen if regex is correct, but good practice.\n        return False\n\n    # Rule 3: The months should not be less than 1 or higher than 12.\n    if not (1 <= month <= 12):\n        return False\n\n    # --- Day Validation Logic (Rule 2) ---\n\n    # Helper function to check for leap year\n    def is_leap(year: int) -> bool:\n        \"\"\"Checks if the given year is a leap year.\"\"\"\n        return (year % 4 == 0 and year % 100 != 0) or (year % 400 == 0)\n\n    # Determine max days for the given month and year\n    if month in [1, 3, 5, 7, 8, 10, 12]:\n        max_days = 31\n    elif month in [4, 6, 9, 11]:\n        max_days = 30\n    elif month == 2:\n        # Check for February (Month 2)\n        if is_leap(year):\n            max_days = 29\n        else:\n            max_days = 28\n    else:\n        # Should be caught by Rule 3, but included for completeness\n        return False\n\n    # Rule 2 check: Day must be >= 1 and <= max_days\n    if not (1 <= day <= max_days):\n        return False\n\n    # If all checks pass\n    return True\n\n# --- Examples and Testing ---\n\nprint(\"--- Testing valid_date function ---\")\n\n# Example 1: Valid date\nprint(f\"valid_date('03-11-2000'): {valid_date('03-11-2000')}\") # Expected: True\n\n# Example 2: Invalid month/day order (Should fail format check)\nprint(f\"valid_date('15-01-2012'): {valid_date('15-01-2012')}\") # Expected: False (Format mismatch)\n\n# Example 3: Day too small (Month 4, Day 0)\nprint(f\"valid_date('04-0-2040'): {valid_date('04-0-2040')}\") # Expected: False (Format mismatch, needs 2 digits)\n\n# Example 4: Valid date (Month 4, Day 4)\nprint(f\"valid_date('06-04-2020'): {valid_date('06-04-2020')}\") # Expected: True\n\n# Example 5: Wrong separator\nprint(f\"valid_date('06/04/2020'): {valid_date('06/04/2020')}\") # Expected: False\n\n# Additional Tests:\nprint(\"\\n--- Additional Tests ---\")\n\n# Leap Year Test (Feb 29)\nprint(f\"valid_date('02-29-2024'): {valid_date('02-29-2024')}\") # Expected: True (2024 is leap)\nprint(f\"valid_date('02-29-2023'): {valid_date('02-29-2023')}\") # Expected: False (2023 is not leap)\nprint(f\"valid_date('02-28-2020'): {valid_date('02-28-2020')}\") # Expected: True\n\n# Month Length Tests\nprint(f\"valid_date('04-30-2020'): {valid_date('04-30-2020')}\") # Expected: True (30 days)\nprint(f\"valid_date('04-31-2020'): {valid_date('04-31-2020')}\") # Expected: False (4 only has 30 days)\nprint(f\"valid_date('12-31-2023'): {valid_date('12-31-2023')}\") # Expected: True (31 days)\n\n# Boundary Tests\nprint(f\"valid_date('01-01-2020'): {valid_date('01-01-2020')}\") # Expected: True (Start)\nprint(f\"valid_date('12-31-9999'): {valid_date('12-31-9999')}\") # Expected: True (End)\n\n# Empty/Invalid Format Tests\nprint(f\"valid_date('') : {valid_date('')}\") # Expected: False\nprint(f\"valid_date('00-01-2020'): {valid_date('00-01-2020')}\") # Expected: False (Month < 1)\nprint(f\"valid_date('13-01-2020'): {valid_date('13-01-2020')}\") # Expected: False (Month > 12)\nprint(f\"valid_date('01-32-2020'): {valid_date('01-32-2020')}\") # Expected: False (Day > 31)\n```"
+        }
+      }
+    ],
+    "created": 1795871816,
+    "model": "5l",
+    "system_fingerprint": "b12751-532d67426",
+    "object": "chat.completion",
+    "usage": {
+      "completion_tokens": 1639,
+      "prompt_tokens": 329,
+      "total_tokens": 1968,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "id": "chatcmpl-8LvemMiy0dS3K4pwIwPg7abmK5IGMOcs",
+    "timings": {
+      "cache_n": 0,
+      "prompt_n": 329,
+      "prompt_ms": 84.319,
+      "prompt_per_token_ms": 0.2562887537993921,
+      "prompt_per_second": 3901.8489308459543,
+      "predicted_n": 1639,
+      "predicted_ms": 10540.018,
+      "predicted_per_token_ms": 6.434687423687424,
+      "predicted_per_second": 155.40770423731723,
+      "draft_n": 1518,
+      "draft_n_accepted": 1132
+    }
+  },
+  "rendered_prompt_sha256": "64e523adb66ab3ad7683232b09c3a4e2ab0cde6f5b9949805547fac0fcb530aa",
+  "estimated_prompt_tokens": 328,
+  "prompt_token_ids_sha256": "95928b5688bc525b35929fc290273912b676954a29c51e672b26a28dabc5a818"
+}
