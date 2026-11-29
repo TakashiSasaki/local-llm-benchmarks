@@ -1,6 +1,7 @@
 """Collect matched retrieval vectors and raw latency/memory observations."""
 import argparse
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import ctypes as C
 import importlib.metadata as packages
 import json
@@ -188,8 +189,8 @@ def collect_group(client, model, device, name, prep, folder, report, batch_size)
     return result
 
 
-def quality(args, groups):
-    for model in args.models_to_run:
+def collect_models(args, groups, models, concurrent_devices):
+    for model in models:
         mode = MODES[model]
         folder = args.work / "vectors" / model
         def report_path(name):
@@ -209,10 +210,35 @@ def quality(args, groups):
                  {"device": mode, "ready_s": ready, "command": public_command(cmd),
                   "started_at": now(), "inputs_per_request": 32, "groups": pending,
                   "log_file": log_path.name,
+                  "quality_device_lanes": concurrent_devices,
                   "collection_order": "token-length" if model in ("minilm", "fastembed") else "source",
                   "collector_sha256": digest(Path(__file__))})
             for name in pending:
                 collect_group(client, model, mode, name, args.work / "prepared", folder, report_path(name), 32)
+
+
+def quality(args, groups):
+    lanes = defaultdict(list)
+    for model in args.models_to_run:
+        lanes[MODES[model]].append(model)
+    if len(lanes) == 1:
+        collect_models(args, groups, args.models_to_run, list(lanes))
+        return
+    # Timing finishes before this stage. Each device still runs one collection
+    # server at a time, with independent logs and vector output paths per model.
+    concurrent_devices = sorted(lanes)
+    errors = []
+    with ThreadPoolExecutor(max_workers=len(lanes)) as executor:
+        pending = {executor.submit(collect_models, args, groups, models, concurrent_devices): device
+                   for device, models in lanes.items()}
+        for completed in as_completed(pending):
+            try:
+                completed.result()
+            except Exception as exc:
+                print(f"Quality collection on {pending[completed]} failed: {exc}", file=sys.stderr, flush=True)
+                errors.append(exc)
+    if errors:
+        raise ExceptionGroup("One or more quality collection lanes failed", errors)
 
 
 def selected(prep):
