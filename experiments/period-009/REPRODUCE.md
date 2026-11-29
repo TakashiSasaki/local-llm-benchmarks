@@ -29,3 +29,17 @@ $EmbeddingRun = "runs/period-009-embedding-20261129"
 計時の完了後、残りの品質用ベクトルはCPUとGPUで各1構成ずつ並行収集する。品質収集の設定では実行デバイスと同時に使ったデバイスを記録する。
 
 品質収集では入力群を切り替える際に接続を張り直す。要求中にTCP接続が切れた場合は、保存位置を進める前に同じ入力を1回再送する。収集を再開する場合は、すでに完成した入力群のベクトルと指紋を利用する。
+
+## データの出典とライセンス表示
+
+評価に使ったParquet・JSONLとモデルの取得URL、固定リビジョン、バイト数、SHA-256は[資産マニフェスト](../../runs/period-009-embedding-20261129/configs/assets.json)にある。配布ファイルと成形済み本文はローカルの作業領域に保存した。Gitの採点用データには、質問・文書・ペアのID、関連度、人手評点、順位と得点を収録した。
+
+| 評価データ | 出典と配布側のライセンス表示 |
+| --- | --- |
+| JaGovFaqsRetrieval | 測定に使ったMTEB固定リビジョンのメタデータはCC BY 4.0。[配布カード](https://huggingface.co/datasets/mteb/JaGovFaqsRetrieval) · [固定版のメタデータ](https://huggingface.co/api/datasets/mteb/JaGovFaqsRetrieval/revision/0726b2af53c907628067871e2e7c84e0d8e099c2) · [JMTEB論文](https://aclanthology.org/2026.lrec-1.588/) |
+| JAQKET | JMTEB-liteの `test` 997問をAI王公式のVersion 1.0開発用データ2と照合し、質問IDと本文が全件一致した。AI王はこの開発セットに含まれるクイズ問題をCC BY-SA 4.0と表示している。検索対象はJMTEB-liteが用意したWikipedia由来の縮小コーパス。[JMTEB-lite固定版](https://huggingface.co/datasets/sbintuitions/JMTEB-lite/blob/dba1354c379431ce79b42e39df343978046fc032/README.md) · [AI王の出典・ライセンス](https://sites.google.com/view/project-aio/dataset) · [照合した質問ファイル](https://jaqket.s3.ap-northeast-1.amazonaws.com/data/aio_01/dev2_questions.json) |
+| JSTS | JMTEB-liteの `test` 1,457組は、JGLUE v1.2.0の開発セットと全ペアのID・文面が一致した。配布形式間の人手評点の最大絶対差は1.91×10⁻⁷。JGLUEはCC BY-SA 4.0と表示している。[JGLUEの出典・ライセンス](https://github.com/yahoojapan/JGLUE#license) · [照合した開発セット](https://raw.githubusercontent.com/yahoojapan/JGLUE/v1.2.0/datasets/jsts-v1.2/valid-v1.2.json) · [JGLUE論文](https://aclanthology.org/2022.lrec-1.317/) |
+| MIRACLReranking | 利用したMTEB固定版のライセンス項目は空欄。現行MTEBカードはCC BY-SA 4.0、上流のMIRACLコーパスのカードはApache-2.0と表示している。本文の出典は各言語のWikipedia。[利用した固定版](https://huggingface.co/datasets/mteb/MIRACLReranking/tree/d11a14c74e8bd448cedab0c1d9a720040535f228) · [MTEBの配布カード](https://huggingface.co/datasets/mteb/MIRACLReranking) · [上流のコーパス](https://huggingface.co/datasets/miracl/miracl-corpus) · [MIRACL論文](https://aclanthology.org/2023.tacl-1.63/) |
+| Belebele | Metaの固定版カードはCC BY-SA 4.0と表示している。[配布カード](https://huggingface.co/datasets/facebook/belebele/blob/7899cdfa4e1e0d733fd77c848e2c273cb1d32be2/README.md) · [Belebele論文](https://aclanthology.org/2024.acl-long.44/) |
+
+照合した上流ファイルのSHA-256は、JAQKET開発用データ2が `ec4938b0bb19455b69c8770a57f4f5b2baf32311295b3d1557a8bca4152189d9`、JGLUE v1.2.0のJSTS開発セットが `7c0bdcb381179f01096c635d058853d96da1e1248d23fe3f5c2beed5dc2d9b1a`。
