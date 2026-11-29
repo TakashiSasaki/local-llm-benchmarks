@@ -7,7 +7,7 @@ import re
 
 import numpy as np
 
-from collect import CONDITIONS, MODES
+from collect import CONDITIONS, DIMENSIONS, MODES
 from datasets import digest, jsonl, read_tasks
 from scoring import summarize_quality, summarize_timing
 from tokenization import MAX_TOKENS, render as render_input
@@ -60,10 +60,19 @@ def audit_raw(run, work, scores):
         for variant in MODES:
             vector_file = work / "vectors" / variant / f"{group}.npy"
             reference = load(run / "raw/vectors" / variant / f"{group}.json")
-            if reference["rows"] != size or reference["signature"]["checksum"] != inputs[group]["sha256"]:
-                raise ValueError(f"Input identity mismatch for {variant}/{group}")
-            if digest(vector_file) != reference["sha256"]:
+            signature = reference["signature"]
+            if (reference["group"] != group or reference["rows"] != size or
+                signature["checksum"] != inputs[group]["sha256"] or
+                signature["model"] != variant or signature["device"] != MODES[variant] or
+                signature["batch"] != 32):
+                raise ValueError(f"Collection identity mismatch for {variant}/{group}")
+            if vector_file.stat().st_size != reference["bytes"] or digest(vector_file) != reference["sha256"]:
                 raise ValueError(f"Vector identity mismatch for {variant}/{group}")
+            vectors = np.load(vector_file, mmap_mode="r")
+            shape = vectors.shape
+            if (len(shape) != 2 or shape[0] != size or shape[1] <= 0 or vectors.dtype != np.float32 or
+                (DIMENSIONS[variant] is not None and shape[1] != DIMENSIONS[variant])):
+                raise ValueError(f"Unexpected vector dimensions or dtype for {variant}/{group}")
     return inputs
 
 
