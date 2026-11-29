@@ -1,0 +1,162 @@
+"""Audit a completed period-009 run and render comparison tables from saved evidence."""
+import argparse
+from collections import defaultdict
+import json
+from pathlib import Path
+
+import numpy as np
+
+from collect import CONDITIONS, MODES
+from datasets import digest, jsonl
+from scoring import summarize_quality, summarize_timing
+from local_llm_benchmarks.study import load, save, validate_run
+
+TASKS = {"faq": 2048, "jaqket": 997, "miracl-ja": 797, "miracl-en": 787, "miracl-zh": 391,
+         **{f"belebele-{q}-{d}": 900 for q in ("ja", "en", "zh") for d in ("ja", "en", "zh")}}
+GROUPS = {
+    "faq.q": 2048, "faq.d": 22794, "jaqket.q": 997, "jaqket.d": 65802,
+    "jsts.a": 1457, "jsts.b": 1457, "miracl-ja.q": 797, "miracl-ja.d": 79700,
+    "miracl-en.q": 787, "miracl-en.d": 78700, "miracl-zh.q": 391, "miracl-zh.d": 39100,
+    **{f"belebele-{l}.{r}": n for l in ("ja", "en", "zh") for r, n in (("q", 900), ("d", 488))},
+}
+
+
+def audit_raw(run, work, scores):
+    labels = scores["quality"]
+    for variant in (*MODES, "gemma256"):
+        if set(labels["retrieval"].get(variant, ())) != TASKS.keys():
+            raise ValueError(f"Missing quality tasks for {variant}")
+        for task, size in TASKS.items():
+            if labels["retrieval"][variant][task]["queries"] != size:
+                raise ValueError(f"Wrong evaluation population for {variant}/{task}")
+            count = 0
+            for row in jsonl(run / "raw/ranks" / variant / f"{task}.jsonl.gz"):
+                count += 1
+                rank = row["rank"]
+                if len(rank) != 100 or len({cid for cid, _ in rank}) != 100:
+                    raise ValueError(f"Incomplete rank array for {variant}/{task}/{row['id']}")
+                if rank != sorted(rank, key=lambda pair: (-pair[1], pair[0])):
+                    raise ValueError(f"Rank ordering changed for {variant}/{task}/{row['id']}")
+            if count != size:
+                raise ValueError(f"Wrong raw record count for {variant}/{task}")
+        if labels["jsts"][variant]["pairs"] != 1457:
+            raise ValueError(f"Incomplete JSTS: {variant}")
+    eligible = {task for task in TASKS if not task.startswith("belebele-") or task.split("-")[1] == task.split("-")[2]}
+    if set(labels["retrieval"].get("bm25", ())) != eligible:
+        raise ValueError("BM25 same-language rows are incomplete")
+    for model, device in CONDITIONS:
+        trials = scores["timing"][f"{model}-{device}"]["trials"]
+        if sorted(t["trial"] for t in trials) != [1, 2, 3]:
+            raise ValueError(f"Missing timing repeats: {model}/{device}")
+        if any(t["status"] != "ok" and not t.get("reason") for t in trials):
+            raise ValueError(f"Unexplained timing failure: {model}/{device}")
+    if not all("median" in scores["timing"][key + "-cpu"] for key in MODES):
+        raise ValueError("CPU results are required to compare all four deployments")
+
+    inputs = {}
+    for group, size in GROUPS.items():
+        path = work / "prepared" / f"{group}.jsonl.gz"
+        tokens = defaultdict(int)
+        unknown = defaultdict(int)
+        maxima = defaultdict(int)
+        count = trimmed = 0
+        for row in jsonl(path):
+            count += 1
+            trimmed += (len(row["text"]) < row["source_text_chars"] or
+                        len(row["title"]) < row["source_title_chars"])
+            for variant in MODES:
+                number = row["tokens"][variant]
+                if not 0 < number <= 256:
+                    raise ValueError(f"Invalid token limit in {group}/{row['id']}/{variant}")
+                unknown[variant] += row["unknown"][variant]
+                tokens[variant] += number
+                maxima[variant] = max(maxima[variant], number)
+        if count != size:
+            raise ValueError(f"Invalid prepared row count for {group}")
+        sha = digest(path)
+        inputs[group] = {"sha256": sha, "bytes": path.stat().st_size, "count": count,
+                         "shortened": trimmed, "max_input_tokens": dict(maxima),
+                         "total_input_tokens": dict(tokens), "unknown_tokens": dict(unknown)}
+        for variant in MODES:
+            vector_file = work / "vectors" / variant / f"{group}.npy"
+            reference = load(run / "raw/vectors" / variant / f"{group}.json")
+            if reference["rows"] != size or reference["signature"]["checksum"] != sha:
+                raise ValueError(f"Input identity mismatch for {variant}/{group}")
+            if digest(vector_file) != reference["sha256"]:
+                raise ValueError(f"Vector identity mismatch for {variant}/{group}")
+    return inputs
+
+
+def minilm_parity(work):
+    result = {}
+    for group in ("faq.q", "jaqket.q", "belebele-ja.q", "belebele-en.q", "belebele-zh.q"):
+        vectors = [np.load(work / "vectors" / model / f"{group}.npy") for model in ("minilm", "fastembed")]
+        magnitudes = [np.linalg.norm(v, axis=1) for v in vectors]
+        cosine = np.einsum("ij,ij->i", *vectors) / (magnitudes[0] * magnitudes[1])
+        result[group] = {"rows": len(cosine), "minimum": float(cosine.min()),
+                         "median": float(np.median(cosine)),
+                         "p05": float(np.quantile(cosine, .05))}
+    return result
+
+
+def render(score):
+    q = score["quality"]
+    columns = ["faq", "jaqket", "miracl-ja", "miracl-en", "miracl-zh"]
+    body = [
+        "# tufa15 第9期 埋め込み測定表",
+        "",
+        "検索・再順位付けはnDCG@10、JSTSはSpearman順位相関。速度は各反復の集計値の中央値。",
+        "",
+        "| 構成 | 日本語FAQ | JAQKET | JSTS | MIRACL 日 | MIRACL 英 | MIRACL 中 | MIRACL 平均 | Belebele 同言語 | Belebele 言語間 |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for variant in (*MODES, "gemma256", "bm25"):
+        local = q["retrieval"][variant]
+        macro = q["language_macro"][variant]
+        scores = [local[k]["ndcg_at_10"] for k in columns]
+        scores.insert(2, q["jsts"].get(variant, {}).get("spearman"))
+        scores += [macro.get(k) for k in ("miracl", "belebele_same", "belebele_cross")]
+        body.append("| " + " | ".join([variant, *("—" if x is None else f"{x:.4f}" for x in scores)]) + " |")
+    body += ["", "## Belebeleの9方向", "",
+             "| 構成 | 日→日 | 日→英 | 日→中 | 英→日 | 英→英 | 英→中 | 中→日 | 中→英 | 中→中 |",
+             "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
+    for variant in (*MODES, "gemma256"):
+        row = [q["retrieval"][variant][f"belebele-{a}-{b}"]["ndcg_at_10"]
+               for a in ("ja", "en", "zh") for b in ("ja", "en", "zh")]
+        body.append("| " + " | ".join([variant, *(f"{x:.4f}" for x in row)]) + " |")
+    body += ["", "## 応答時間とメモリ", "",
+             "| 構成とデバイス | 成功回数 | p50 ms | p95 ms | 文書/秒 | プロセスRSS MiB | 専用VRAM増分 MiB |",
+             "| --- | ---: | ---: | ---: | ---: | ---: | ---: |"]
+    keys = ("single_p50_ms", "single_p95_ms", "documents_s", "peak_process_rss_mib", "peak_gpu_delta_mib")
+    for condition, row in score["timing"].items():
+        n = sum(r["status"] == "ok" for r in row["trials"])
+        body.append("| " + " | ".join([condition, str(n), *(
+            f"{row['median'][k]:.2f}" if n else "—" for k in keys)]) + " |")
+    failures = [(condition, trial) for condition, row in score["timing"].items()
+                for trial in row["trials"] if trial["status"] != "ok"]
+    if failures:
+        body += ["", "### 測定できなかった条件", ""]
+        body += [f"- {condition}の反復{trial['trial']}。{trial['reason']}" for condition, trial in failures]
+    body += ["", "プロセスRSSは計測対象とその子プロセスのworking setの合計。専用VRAMはGPU全体の起動前からの増分。"
+             "どちらも各反復で100 ms間隔のサンプルから最大値を取り、表はその中央値。", ""]
+    return "\n".join(body)
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--run", type=Path, required=True)
+    p.add_argument("--work", type=Path, required=True)
+    args = p.parse_args()
+    validate_run(args.run)
+    score = {"quality": summarize_quality(args.run), "timing": summarize_timing(args.run)}
+    if json.dumps(score, sort_keys=True) != json.dumps(load(args.run / "summaries/aggregate.json"), sort_keys=True):
+        raise ValueError("Regenerated tables differ from the saved aggregate")
+    inputs = audit_raw(args.run, args.work, score)
+    save(args.run / "configs/prepared_inputs.json", inputs)
+    save(args.run / "summaries/minilm_input_cosines.json", minilm_parity(args.work))
+    (args.run / "summaries/tables.md").write_text(render(score), encoding="utf-8")
+    print("Reaggregated the raw results and verified the full input and ranking matrix")
+
+
+if __name__ == "__main__":
+    main()

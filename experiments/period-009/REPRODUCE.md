@@ -1,0 +1,23 @@
+# 第9期の再現手順
+
+構成、固定リビジョン、入力上限と採点手法は[実験計画](PLAN.md)に記載した。ランナーは `benchmarks/embedding_study/` にある。実験用のPython環境、配布データ、成形後の入力、埋め込み行列は別途保存する。バイナリや大きなファイルを復元するときはrunの資産マニフェストとSHA-256を照合する。
+
+## 採点を再集計する
+
+Python環境の版と依存関係はrunの `configs/environment.json` を参照する。集計に使う入力は、採点対象ID・正例グレード・クラスタIDを持つ `raw/relevance.jsonl.gz`、上位100件の文書IDと得点を持つ `raw/ranks/`、JSTSのペアID・人手ラベル・コサイン類似度を持つ `raw/sts/`、各試行の個別計時とメモリサンプルを持つ `raw/timing/`。計時入力の順序は `configs/timing_selection.json` と照合する。
+
+```powershell
+$EmbeddingPython = ".local/period-009/venv/Scripts/python.exe"
+$EmbeddingRun = "runs/period-009-embedding-20261129"
+& $EmbeddingPython -B -X utf8 benchmarks/embedding_study/scoring.py aggregate --run $EmbeddingRun
+```
+
+`summaries/aggregate.json` に各データセット・言語条件のスコア、95%区間、速度とメモリの反復別結果が出る。区間は10,000回の対応ありブートストラップで、nDCG@10とSpearman順位相関の差を評価する。Belebeleの同じ段落に由来する質問は段落単位で再標本化する。同点では文書IDの昇順を採る。nDCGの利得は関連度ラベルの値を使う。
+
+## 推論から再収集する
+
+新しいrun IDを用意し、`scripts/new_run.py` に `--period period-009 --benchmark embedding --config configs/period009-embedding.json` を指定する。モデルは `assets.py` の固定リビジョンから取得する。既存のsafetensorsを使うときも、同じ取得マニフェストに含めて照合する。
+
+`collect.py all` に実行バイナリのディレクトリ、モデルのディレクトリ、MiniLMのローカルスナップショット、入力キャッシュ、取得マニフェスト、作業ディレクトリ、runとPyTorch CUDAのオーバーレイを指定する。`--help` に引数を記載した。`prepare`、`timing`、`quality` は個別に実行できる。計時は入力準備と品質収集のプロセスが終了してから行う。入力条件と取得済みベクトルが一致する品質グループは同じrun内で再利用できる。
+
+ベクトル収集後は `scoring.py all --run <run> --work <work> --data <data>` で順位を保存して集計する。`evidence.py --run <run> --work <work>` は保存データから再度集計し、入力・ベクトルのハッシュ、全条件の行数・指標を照合して比較表を生成する。

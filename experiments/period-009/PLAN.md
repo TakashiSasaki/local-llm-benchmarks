@@ -54,7 +54,7 @@ JAQKETは `jaqket-query/test` と `jaqket-corpus/corpus` を使う。公開の�
 
 ### 多言語評価の手順
 
-- **MIRACL。** 母語話者の関連度判定が付いた言語別検索を、MTEBが配布する候補リスト `top_ranked` と `qrels` で再順位付けする。MMTEBが採る候補縮小の考え方を、tufa15で実行可能な固定候補の評価に取り入れる。測定前に言語別の質問数、各候補数、候補に含まれる正解数を確認し、採点器が候補外の正解を扱う方法も記録する。言語ごとに題材と正解集合が異なるため、同一内容での言語差の検証にはBelebeleを使う。[MIRACL論文](https://aclanthology.org/2023.tacl-1.63/)／[MMTEBの候補縮小手法、付録C.1.2](https://proceedings.iclr.cc/paper_files/paper/2025/file/fc0e3f908a2116ba529ad0a1530a3675-Paper-Conference.pdf#page=44)／[MTEBのタスク定義](https://github.com/embeddings-benchmark/mteb/blob/main/mteb/tasks/reranking/multilingual/miracl_reranking.py)
+- **MIRACL。** 母語話者の関連度判定が付いた言語別検索を、MTEBが配布する候補リスト `top_ranked` と `qrels` で再順位付けする。MMTEBが採る候補縮小の考え方を、tufa15で実行可能な固定候補の評価に取り入れる。固定版は日797問・英787問・中391問で各100候補。配布ラベルで正解候補がない日96問・英82問・中121問の指標は0とし、全問で平均する。言語ごとに題材と正解集合が異なるため、同一内容での言語差の検証にはBelebeleを使う。[MIRACL論文](https://aclanthology.org/2023.tacl-1.63/)／[MMTEBの候補縮小手法、付録C.1.2](https://proceedings.iclr.cc/paper_files/paper/2025/file/fc0e3f908a2116ba529ad0a1530a3675-Paper-Conference.pdf#page=44)／[MTEBのタスク定義](https://github.com/embeddings-benchmark/mteb/blob/main/mteb/tasks/reranking/multilingual/miracl_reranking.py)
 - **Belebele。** MMTEBの検索タスクにならい、質問から対応する読解用の段落を検索する。MTEBの検索実装と同じく段落を `link` で重複除去し、質問の照合には `(link, question_number)` を使う。固定版から3言語で一致する900質問IDと488文書IDを確認済み。1つの質問言語につき3つの文書言語それぞれを全件検索する。表では質問→文書の順に表し、同じ言語の3条件と異なる言語の6条件のそれぞれで等重み平均を出す。たとえば英語の文書集合を固定して、日本語→英語と英語→英語の差を同じ質問IDで測る。4択の選択肢や正答文字列は埋め込み入力に含めない。3言語9方向での第9期の検索得点として報告する。[Belebele論文](https://aclanthology.org/2024.acl-long.44/)／[MTEBの検索実装](https://github.com/embeddings-benchmark/mteb/blob/main/mteb/tasks/retrieval/multilingual/belebele_retrieval.py)
 
 | Belebeleの配布ファイル | 確認したSHA-256 |
@@ -73,4 +73,10 @@ JAQKETは `jaqket-query/test` と `jaqket-corpus/corpus` を使う。公開の�
 6. **計時範囲を揃える。** 入力を送信してからベクトルを受信するまでの時間を、同じループバックHTTPクライアントで測る。llama-serverの `/v1/embeddings` とPythonの同形式のベンチマーク用アダプターを候補にする。共通のHTTP経路が成立しない条件では実際の経路と計時区間を記録する。ロード時間と検索時間は個別に測る。専用VRAMと空き物理RAMはロード前と実行中に採取し、プロセスのピークworking setとprivate bytesを記録する。元の次元とEmbeddingGemma 2の256次元で、ベクトル容量の実ファイル量とfloat32の理論量を記録する。
 7. **保存と照合。** バイナリ・Python依存・ONNX providerの版と設定、モデルとトークナイザーの指紋、データとラベルの版、実入力、計時ログ、問題ごとの上位文書IDと得点、再集計スクリプトを第9期のrunに保存する。大きなモデル、配布データ、ベクトル行列はリポジトリ外に置き、入手先または保存先と指紋を記録する。公開用にはデータのライセンスと引用元を明記する。順位とIDから集計を再現できること、試験プロセスの終了を確認してコミットする。
 
-計画作成時点で公開資料、配布メタデータ、Belebeleの言語間ID対応と手元のMiniLMの指紋を確認した。この計画でのベクトル抽出・本測定は未開始。
+計画の初版では公開資料、配布メタデータ、Belebeleの言語間ID対応と手元のMiniLMの指紋を確認した。
+
+## 予備試験と実測条件
+
+2026年11月29日にtufa15上で、第9期の固定モデルと全データセットを取得、照合した。llama.cppは既設のb12751でMiniCPMとEmbeddingGemma 2がGPUで動作した。MiniCPMの `last` poolingとEmbeddingGemma 2の既定poolingの単件・配列応答から、有限で非ゼロのベクトルを得た。Sentence TransformersとFastEmbedもCPUで384次元を返した。WindowsのCUDA 12.4に対応するPyTorch 2.6.0の構成でSentence TransformersのGPU動作を確認し、今回のCPU・GPU測定の両方に同じPyTorchビルドを使用する。
+
+1スロットの予備試験では配列の各要素を順次処理した。GGUFの速度測定は8文書が同時に処理できる8スロット・総コンテキスト4,096、論理・物理バッチ各2,048で実行する。品質収集は32入力ずつ、32スロット・総コンテキスト16,384、論理・物理バッチ各8,192。両方でプロンプトキャッシュを無効にし、特殊トークン込み256トークンの入力に対するサーバー側の処理トークン数を照合する。全構成で既定の次元のベクトルを返すHTTPの `/v1/embeddings` を使い、FastEmbedとSentence TransformersにはローカルのHTTPアダプターを使用する。
