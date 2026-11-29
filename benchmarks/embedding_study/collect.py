@@ -198,11 +198,17 @@ def quality(args, groups):
         pending = [name for name in groups if (not args.groups or name in args.groups) and not report_path(name).is_file()]
         if not pending:
             continue
-        with launch(args, model, mode, args.work / f"quality-{model}.log", quality=True) as (client, ready, cmd):
-            config_name = f"quality-{model}-remaining.json" if (folder / "faq.q.json").exists() else f"quality-{model}.json"
+        stem = f"quality-{model}-remaining" if (folder / "faq.q.json").exists() else f"quality-{model}"
+        log_path = args.work / f"{stem}.log"
+        if log_path.exists():
+            suffix = now().replace(":", "").replace("+", "z").replace(".", "-")
+            log_path = args.work / f"{stem}-{suffix}.log"
+        with launch(args, model, mode, log_path, quality=True) as (client, ready, cmd):
+            config_name = f"{log_path.stem}.json"
             save(args.run / "configs" / config_name,
                  {"device": mode, "ready_s": ready, "command": public_command(cmd),
                   "started_at": now(), "inputs_per_request": 32, "groups": pending,
+                  "log_file": log_path.name,
                   "collection_order": "token-length" if model in ("minilm", "fastembed") else "source",
                   "collector_sha256": digest(Path(__file__))})
             for name in pending:

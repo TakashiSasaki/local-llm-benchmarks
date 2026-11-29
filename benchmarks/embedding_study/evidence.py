@@ -3,6 +3,7 @@ import argparse
 from collections import defaultdict
 import json
 from pathlib import Path
+import re
 
 import numpy as np
 
@@ -87,15 +88,42 @@ def audit_raw(run, work, scores):
     return inputs
 
 
-def minilm_parity(work):
-    result = {}
+def minilm_parity(run, work):
+    result = {"embeddings": {}, "rank_overlap": {}}
     for group in ("faq.q", "jaqket.q", "belebele-ja.q", "belebele-en.q", "belebele-zh.q"):
-        vectors = [np.load(work / "vectors" / model / f"{group}.npy") for model in ("minilm", "fastembed")]
+        vectors = [np.load(work / "vectors" / model / f"{group}.npy").astype(np.float64)
+                   for model in ("minilm", "fastembed")]
         magnitudes = [np.linalg.norm(v, axis=1) for v in vectors]
         cosine = np.einsum("ij,ij->i", *vectors) / (magnitudes[0] * magnitudes[1])
-        result[group] = {"rows": len(cosine), "minimum": float(cosine.min()),
-                         "median": float(np.median(cosine)),
-                         "p05": float(np.quantile(cosine, .05))}
+        result["embeddings"][group] = {"rows": len(cosine), "minimum": float(cosine.min()),
+                                       "median": float(np.median(cosine)),
+                                       "p05": float(np.quantile(cosine, .05))}
+    for task in TASKS:
+        a, b = ({r["id"]: [cid for cid, _ in r["rank"][:10]]
+                 for r in jsonl(run / "raw/ranks" / model / f"{task}.jsonl.gz")}
+                for model in ("minilm", "fastembed"))
+        if a.keys() != b.keys():
+            raise ValueError(f"MiniLM ranking IDs differ: {task}")
+        result["rank_overlap"][task] = {
+            "mean_top10_overlap": float(np.mean([len(set(a[key]) & set(b[key])) / 10 for key in a])),
+            "identical_top10_order": sum(a[key] == b[key] for key in a),
+            "query_count": len(a),
+        }
+    return result
+
+
+def runtime_logs(work):
+    result = {}
+    files = [*work.glob("quality-*.log"), *(work / "timing-logs").glob("*.log")]
+    for path in sorted(files):
+        observed = []
+        with path.open(encoding="utf-8", errors="replace") as stream:
+            for number, line in enumerate(stream):
+                if number >= 600:
+                    break
+                if re.search(r"offload|pooling.type|n_ctx_per_seq|n_ubatch|n_batch|using device", line):
+                    observed.append(line.strip())
+        result[path.name] = {"sha256": digest(path), "bytes": path.stat().st_size, "observed": observed}
     return result
 
 
@@ -153,7 +181,8 @@ def main():
         raise ValueError("Regenerated tables differ from the saved aggregate")
     inputs = audit_raw(args.run, args.work, score)
     save(args.run / "configs/prepared_inputs.json", inputs)
-    save(args.run / "summaries/minilm_input_cosines.json", minilm_parity(args.work))
+    save(args.run / "summaries/minilm_parity.json", minilm_parity(args.run, args.work))
+    save(args.run / "configs/runtime_logs.json", runtime_logs(args.work))
     (args.run / "summaries/tables.md").write_text(render(score), encoding="utf-8")
     print("Reaggregated the raw results and verified the full input and ranking matrix")
 
