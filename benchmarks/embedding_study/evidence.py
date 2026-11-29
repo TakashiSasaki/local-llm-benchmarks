@@ -8,7 +8,7 @@ import re
 
 import numpy as np
 
-from collect import CONDITIONS, DIMENSIONS, MODES
+from collect import CONDITIONS, DIMENSIONS, MODES, SEED, batches, selected
 from datasets import digest, jsonl, read_tasks
 from scoring import summarize_quality, summarize_timing
 from tokenization import MAX_TOKENS, render as render_input
@@ -22,6 +22,7 @@ GROUPS = {
     "miracl-en.q": 787, "miracl-en.d": 78700, "miracl-zh.q": 391, "miracl-zh.d": 39100,
     **{f"belebele-{l}.{r}": n for l in ("ja", "en", "zh") for r, n in (("q", 900), ("d", 488))},
 }
+OBSERVED_DIMENSIONS = {**DIMENSIONS, "minicpm": 1536}
 
 
 def audit_source_scores(run, groups, tasks, sts):
@@ -74,6 +75,49 @@ def audit_source_scores(run, groups, tasks, sts):
     return {"relevance_rows": label_count, "rank_rows": rank_count, "sts_rows": pair_count}
 
 
+def audit_timing(run, work):
+    queries, docs = selected(work / "prepared")
+    if load(run / "configs/timing_selection.json") != {
+        "seed": SEED, "query_ids": [row["id"] for row in queries], "doc_ids": [row["id"] for row in docs],
+    }:
+        raise ValueError("Timing selection differs from the fixed input sample")
+    plans = {(model, device, trial) for model, device in CONDITIONS for trial in range(1, 4)}
+    folder = run / "raw/timing"
+    if {path.stem for path in folder.glob("*.json")} != {
+        f"{model}-{device}-{trial}" for model, device, trial in plans
+    }:
+        raise ValueError("Timing evidence does not cover the planned trials")
+    expected = [("query", batch) for batch in batches(queries, 1)]
+    expected += [("document", batch) for batch in batches(docs, 8)]
+    successes = requests = 0
+    for model, device, trial in sorted(plans):
+        label = f"{model}-{device}-{trial}"
+        data = load(folder / f"{label}.json")
+        if (data["model"], data["device"], data["trial"]) != (model, device, trial):
+            raise ValueError(f"Timing identity differs for {label}")
+        if data["status"] == "error" and data.get("reason"):
+            continue
+        if data["status"] != "ok" or data["clock"] != "perf_counter" or not data["command"]:
+            raise ValueError(f"Invalid timing configuration or status for {label}")
+        if not isfinite(data["ready_s"]) or data["ready_s"] <= 0:
+            raise ValueError(f"Invalid startup time for {label}")
+        for actual, (group, batch) in zip(data["requests"], expected, strict=True):
+            if (actual["group"] != group or actual["ids"] != [row["id"] for row in batch] or
+                actual["tokens"] != sum(row["tokens"][model] for row in batch) or
+                not isfinite(actual["elapsed_s"]) or actual["elapsed_s"] <= 0):
+                raise ValueError(f"Unexpected timing request in {label}")
+        samples = data["memory"]
+        elapsed = [row["t_s"] for row in samples]
+        if len(elapsed) < 2 or elapsed != sorted(elapsed) or any(not isfinite(x) or x < 0 for x in elapsed):
+            raise ValueError(f"Invalid sampled memory times for {label}")
+        for row in samples:
+            if any(type(amount) is not int or amount < 0 for key, amount in row.items() if key.endswith("_bytes")):
+                raise ValueError(f"Invalid sampled memory values for {label}")
+        successes += 1
+        requests += len(data["requests"])
+    return {"timing_trials": len(plans), "timing_successes": successes, "timed_requests": requests}
+
+
 def audit_raw(run, work, scores):
     labels = scores["quality"]
     for variant in (*MODES, "gemma256"):
@@ -110,9 +154,7 @@ def audit_raw(run, work, scores):
             if vector_file.stat().st_size != reference["bytes"] or digest(vector_file) != reference["sha256"]:
                 raise ValueError(f"Vector identity mismatch for {variant}/{group}")
             vectors = np.load(vector_file, mmap_mode="r")
-            shape = vectors.shape
-            if (len(shape) != 2 or shape[0] != size or shape[1] <= 0 or vectors.dtype != np.float32 or
-                (DIMENSIONS[variant] is not None and shape[1] != DIMENSIONS[variant])):
+            if vectors.shape != (size, OBSERVED_DIMENSIONS[variant]) or vectors.dtype != np.float32:
                 raise ValueError(f"Unexpected vector dimensions or dtype for {variant}/{group}")
     return inputs
 
@@ -269,6 +311,7 @@ def main():
         raise ValueError("Regenerated tables differ from the saved aggregate")
     inputs = audit_raw(args.run, args.work, score)
     ranks_checked = audit_source_scores(args.run, *read_tasks(args.data or args.work / "data"))
+    timing_checked = audit_timing(args.run, args.work)
     if input_manifest.is_file() and load(input_manifest) != inputs:
         raise ValueError("Prepared files differ from the input manifest")
     if not input_manifest.is_file():
@@ -277,7 +320,7 @@ def main():
     save(args.run / "configs/runtime_logs.json", runtime_logs(args.work))
     (args.run / "summaries/tables.md").write_text(render(score), encoding="utf-8")
     print("Reaggregated the raw results and verified the full input and ranking matrix")
-    print(json.dumps(ranks_checked))
+    print(json.dumps({**ranks_checked, **timing_checked}))
 
 
 if __name__ == "__main__":
