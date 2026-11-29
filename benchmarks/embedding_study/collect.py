@@ -162,7 +162,15 @@ def collect_group(client, model, device, name, prep, folder, report, batch_size)
     done = mark["done"]
     start = perf_counter()
     for batch in batches(rows[done:], batch_size):
-        vectors = checked_embed(client, model, batch)
+        try:
+            vectors = checked_embed(client, model, batch)
+        except OSError as error:
+            if not isinstance(error, ConnectionError) and getattr(error, "winerror", None) not in (10053, 10054):
+                raise
+            # The request is read-only and has not advanced the checkpoint.
+            print(f"{model} {name}: reconnecting after {error}", file=sys.stderr, flush=True)
+            client.connection.close()
+            vectors = checked_embed(client, model, batch)
         if all_vectors is None:
             all_vectors = np.lib.format.open_memmap(work, mode="w+", dtype=np.float32,
                                                    shape=(len(rows), vectors.shape[1]))
@@ -214,6 +222,8 @@ def collect_models(args, groups, models, concurrent_devices):
                   "collection_order": "token-length" if model in ("minilm", "fastembed") else "source",
                   "collector_sha256": digest(Path(__file__))})
             for name in pending:
+                # Hashing and writing the previous group can outlast keep-alive.
+                client.connection.close()
                 collect_group(client, model, mode, name, args.work / "prepared", folder, report_path(name), 32)
 
 
