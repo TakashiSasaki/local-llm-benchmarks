@@ -18,6 +18,6 @@ $EmbeddingRun = "runs/period-009-embedding-20261129"
 
 新しいrun IDを用意し、`scripts/new_run.py` に `--period period-009 --benchmark embedding --config configs/period009-embedding.json` を指定する。モデルは `assets.py` の固定リビジョンから取得する。既存のsafetensorsを使うときも、同じ取得マニフェストに含めて照合する。
 
-`collect.py all` に実行バイナリのディレクトリ、モデルのディレクトリ、MiniLMのローカルスナップショット、入力キャッシュ、取得マニフェスト、作業ディレクトリ、runとPyTorch CUDAのオーバーレイを指定する。`--help` に引数を記載した。`prepare`、`timing`、`quality` は個別に実行できる。計時は入力準備と品質収集のプロセスが終了してから行う。入力条件と取得済みベクトルが一致する品質グループは同じrun内で再利用できる。
+`collect.py all` に実行バイナリのディレクトリ、モデルのディレクトリ、MiniLMのローカルスナップショット、入力キャッシュ、取得マニフェスト、作業ディレクトリ、runとPyTorch CUDAのオーバーレイを指定する。`--help` に引数を記載した。`prepare`、`timing`、`quality` は個別に実行できる。計時は入力準備と品質収集のプロセスが終了してから行う。入力条件と取得済みベクトルが一致する品質グループは同じrun内で再利用できる。日本語FAQ以降のMiniLMの品質収集ではパディングを減らすため入力をトークン数順にまとめ、ベクトルを元のデータセット順で保存する。
 
 ベクトル収集後は `scoring.py all --run <run> --work <work> --data <data>` で順位を保存して集計する。`evidence.py --run <run> --work <work>` は保存データから再度集計し、入力・ベクトルのハッシュ、全条件の行数・指標を照合して比較表を生成する。

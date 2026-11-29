@@ -134,17 +134,25 @@ def collect_group(client, model, device, name, prep, folder, report, batch_size)
     source = prep / f"{name}.jsonl.gz"
     records = list(jsonl(source))
     rows = list({row["rendered"][model]: row for row in records}.values())
+    # Restrict padding in the two BERT runtimes. Export the original corpus order.
+    by_length = model in ("minilm", "fastembed")
+    if by_length:
+        rows.sort(key=lambda row: row["tokens"][model])
     row_index = {row["rendered"][model]: i for i, row in enumerate(rows)}
     target = folder / f"{name}.npy"
     metadata = folder / f"{name}.json"
     work = folder / f"{name}.partial.npy"
     progress = folder / f"{name}.progress.json"
-    signature = {"checksum": digest(source), "model": model, "device": device, "batch": batch_size}
+    identity = {"checksum": digest(source), "model": model, "device": device, "batch": batch_size}
+    signature = {**identity, "order": "token-length" if by_length else "source"}
     folder.mkdir(parents=True, exist_ok=True)
     if target.is_file() and metadata.is_file():
         existing = load(metadata)
-        if existing["signature"] != signature or existing["sha256"] != digest(target):
+        same_input = all(existing["signature"].get(key) == value for key, value in identity.items())
+        if not same_input or existing["sha256"] != digest(target):
             raise ValueError(f"Vector artifact identity changed: {model}/{name}")
+        if not report.is_file():
+            save(report, existing)
         return existing
     mark = load(progress) if progress.is_file() else {"signature": signature, "done": 0, "seconds": 0.0}
     if mark["signature"] != signature:
@@ -184,17 +192,21 @@ def quality(args, groups):
     for model in args.models_to_run:
         mode = MODES[model]
         folder = args.work / "vectors" / model
-        pending = [name for name in groups if (not args.groups or name in args.groups)
-                   and not (folder / f"{name}.json").exists()]
+        def report_path(name):
+            return args.run / "raw" / "vectors" / model / f"{name}.json"
+
+        pending = [name for name in groups if (not args.groups or name in args.groups) and not report_path(name).is_file()]
         if not pending:
             continue
         with launch(args, model, mode, args.work / f"quality-{model}.log", quality=True) as (client, ready, cmd):
-            save(args.run / "configs" / f"quality-{model}.json",
+            config_name = f"quality-{model}-remaining.json" if (folder / "faq.q.json").exists() else f"quality-{model}.json"
+            save(args.run / "configs" / config_name,
                  {"device": mode, "ready_s": ready, "command": public_command(cmd),
-                  "started_at": now(), "inputs_per_request": 32})
+                  "started_at": now(), "inputs_per_request": 32, "groups": pending,
+                  "collection_order": "token-length" if model in ("minilm", "fastembed") else "source",
+                  "collector_sha256": digest(Path(__file__))})
             for name in pending:
-                report = args.run / "raw" / "vectors" / model / f"{name}.json"
-                collect_group(client, model, mode, name, args.work / "prepared", folder, report, 32)
+                collect_group(client, model, mode, name, args.work / "prepared", folder, report_path(name), 32)
 
 
 def selected(prep):
