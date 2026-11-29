@@ -8,8 +8,9 @@ import re
 import numpy as np
 
 from collect import CONDITIONS, MODES
-from datasets import digest, jsonl
+from datasets import digest, jsonl, read_tasks
 from scoring import summarize_quality, summarize_timing
+from tokenization import MAX_TOKENS, render as render_input
 from local_llm_benchmarks.study import load, save, validate_run
 
 TASKS = {"faq": 2048, "jaqket": 997, "miracl-ja": 797, "miracl-en": 787, "miracl-zh": 391,
@@ -54,37 +55,61 @@ def audit_raw(run, work, scores):
     if not all("median" in scores["timing"][key + "-cpu"] for key in MODES):
         raise ValueError("CPU results are required to compare all four deployments")
 
+    inputs = inspect_prepared(work)
+    for group, size in GROUPS.items():
+        for variant in MODES:
+            vector_file = work / "vectors" / variant / f"{group}.npy"
+            reference = load(run / "raw/vectors" / variant / f"{group}.json")
+            if reference["rows"] != size or reference["signature"]["checksum"] != inputs[group]["sha256"]:
+                raise ValueError(f"Input identity mismatch for {variant}/{group}")
+            if digest(vector_file) != reference["sha256"]:
+                raise ValueError(f"Vector identity mismatch for {variant}/{group}")
+    return inputs
+
+
+def inspect_prepared(work, originals=None):
+    if originals is not None and originals.keys() != GROUPS.keys():
+        raise ValueError("Prepared and original datasets cover different input groups")
     inputs = {}
     for group, size in GROUPS.items():
         path = work / "prepared" / f"{group}.jsonl.gz"
+        ordered = iter(originals[group].items()) if originals is not None else None
+        role = "query" if group.endswith(".q") else "doc" if group.endswith(".d") else "sts"
         tokens = defaultdict(int)
         unknown = defaultdict(int)
         maxima = defaultdict(int)
         count = trimmed = 0
         for row in jsonl(path):
             count += 1
+            if ordered is not None:
+                original = next(ordered, None)
+                if original is None:
+                    raise ValueError(f"Unexpected prepared row in {group}/{row['id']}")
+                original_id, (title, text) = original
+                title, text = title.strip(), text.strip()
+                if (row["id"] != original_id or not title.startswith(row["title"]) or
+                    not text.startswith(row["text"]) or len(title) != row["source_title_chars"] or
+                    len(text) != row["source_text_chars"]):
+                    raise ValueError(f"Prepared row differs from the original in {group}/{row['id']}")
+            if any(row[key].keys() != MODES.keys() for key in ("rendered", "tokens", "unknown")):
+                raise ValueError(f"Prepared model coverage differs in {group}/{row['id']}")
             trimmed += (len(row["text"]) < row["source_text_chars"] or
                         len(row["title"]) < row["source_title_chars"])
             for variant in MODES:
                 number = row["tokens"][variant]
-                if not 0 < number <= 256:
-                    raise ValueError(f"Invalid token limit in {group}/{row['id']}/{variant}")
-                unknown[variant] += row["unknown"][variant]
+                unknown_number = row["unknown"][variant]
+                if not 0 < number <= MAX_TOKENS or not 0 <= unknown_number <= number:
+                    raise ValueError(f"Invalid token count in {group}/{row['id']}/{variant}")
+                if row["rendered"][variant] != render_input(variant, role, row["title"], row["text"]):
+                    raise ValueError(f"Different model input in {group}/{row['id']}/{variant}")
+                unknown[variant] += unknown_number
                 tokens[variant] += number
                 maxima[variant] = max(maxima[variant], number)
-        if count != size:
+        if count != size or (ordered is not None and next(ordered, None) is not None):
             raise ValueError(f"Invalid prepared row count for {group}")
-        sha = digest(path)
-        inputs[group] = {"sha256": sha, "bytes": path.stat().st_size, "count": count,
+        inputs[group] = {"sha256": digest(path), "bytes": path.stat().st_size, "count": count,
                          "shortened": trimmed, "max_input_tokens": dict(maxima),
                          "total_input_tokens": dict(tokens), "unknown_tokens": dict(unknown)}
-        for variant in MODES:
-            vector_file = work / "vectors" / variant / f"{group}.npy"
-            reference = load(run / "raw/vectors" / variant / f"{group}.json")
-            if reference["rows"] != size or reference["signature"]["checksum"] != sha:
-                raise ValueError(f"Input identity mismatch for {variant}/{group}")
-            if digest(vector_file) != reference["sha256"]:
-                raise ValueError(f"Vector identity mismatch for {variant}/{group}")
     return inputs
 
 
@@ -174,13 +199,31 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--run", type=Path, required=True)
     p.add_argument("--work", type=Path, required=True)
+    p.add_argument("--inputs-only", action="store_true",
+                   help="verify prepared rows against the pinned dataset files before the final audit")
+    p.add_argument("--data", type=Path, help="pinned dataset cache for --inputs-only")
     args = p.parse_args()
     validate_run(args.run)
+    input_manifest = args.run / "configs/prepared_inputs.json"
+    if args.inputs_only:
+        if args.data is None:
+            p.error("--inputs-only requires --data")
+        groups, _, _ = read_tasks(args.data)
+        inputs = inspect_prepared(args.work, groups)
+        if input_manifest.is_file() and load(input_manifest) != inputs:
+            raise ValueError("Prepared files differ from the input manifest")
+        if not input_manifest.is_file():
+            save(input_manifest, inputs)
+        print(f"Verified {sum(item['count'] for item in inputs.values())} prepared rows against the pinned originals")
+        return
     score = {"quality": summarize_quality(args.run), "timing": summarize_timing(args.run)}
     if json.dumps(score, sort_keys=True) != json.dumps(load(args.run / "summaries/aggregate.json"), sort_keys=True):
         raise ValueError("Regenerated tables differ from the saved aggregate")
     inputs = audit_raw(args.run, args.work, score)
-    save(args.run / "configs/prepared_inputs.json", inputs)
+    if input_manifest.is_file() and load(input_manifest) != inputs:
+        raise ValueError("Prepared files differ from the input manifest")
+    if not input_manifest.is_file():
+        save(input_manifest, inputs)
     save(args.run / "summaries/minilm_parity.json", minilm_parity(args.run, args.work))
     save(args.run / "configs/runtime_logs.json", runtime_logs(args.work))
     (args.run / "summaries/tables.md").write_text(render(score), encoding="utf-8")
