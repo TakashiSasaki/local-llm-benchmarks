@@ -307,7 +307,7 @@ def summarize_timing(run):
         valid = [v for v in all_trials if v["status"] == "ok"]
         if valid:
             row["median"] = {k: float(np.median([r[k] for r in valid]))
-                             for k in valid[0].keys() - {"status", "trial"}}
+                             for k in sorted(valid[0].keys() - {"status", "trial"})}
         result["-".join(key)] = row
     return result
 

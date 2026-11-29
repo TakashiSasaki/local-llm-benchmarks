@@ -16,7 +16,41 @@ $EmbeddingRun = "runs/period-009-embedding-20261129"
 
 ## 推論から再収集する
 
-新しいrun IDを用意し、`scripts/new_run.py` に `--period period-009 --benchmark embedding --config configs/period009-embedding.json` を指定する。モデルは `assets.py` の固定リビジョンから取得する。既存のsafetensorsを使うときも、同じ取得マニフェストに含めて照合する。
+モデルは `assets.py` の固定リビジョンから取得する。MiniLMのSentence Transformers版は、固定リビジョンのsafetensorsと付属ファイルを `--minilm` のディレクトリに用意する。取得済みファイルを使う場合も、同じ取得マニフェストに含めて照合する。
+
+以下はtufa15の取得済み資産とPython環境を使って測り直す例。リポジトリのルートから、新しいrun IDと作業ディレクトリを指定する。
+
+```powershell
+$EmbeddingPython = ".local/period-009/venv/Scripts/python.exe"
+$EmbeddingFreshId = "period-009-embedding-rerun-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+$EmbeddingFreshRun = "runs/$EmbeddingFreshId"
+$EmbeddingFreshWork = ".local/$EmbeddingFreshId"
+$EmbeddingInputData = ".local/period-009/data"
+$EmbeddingCollectionArgs = @(
+    "--runtime", "C:/LocalLLM/bin/b12751-cuda12.4",
+    "--models", "C:/LocalLLM/models",
+    "--minilm", ".local/bfcl-f7-minilm-1110a24",
+    "--assets", ".local/period-009/assets.json",
+    "--data", $EmbeddingInputData,
+    "--work", $EmbeddingFreshWork,
+    "--run", $EmbeddingFreshRun,
+    "--torch-overlay", ".local/period-009/torch-cu124"
+)
+& $EmbeddingPython -B -X utf8 scripts/new_run.py --name "tufa15 embedding repeat" `
+    --period period-009 --id $EmbeddingFreshId --benchmark embedding --config configs/period009-embedding.json
+if ($LASTEXITCODE) { throw "Run creation failed" }
+& $EmbeddingPython -B -X utf8 benchmarks/embedding_study/collect.py all @EmbeddingCollectionArgs
+if ($LASTEXITCODE) { throw "Collection failed" }
+& $EmbeddingPython -B -X utf8 benchmarks/embedding_study/provenance.py `
+    --run $EmbeddingFreshRun --data $EmbeddingInputData --models C:/LocalLLM/models `
+    --minilm .local/bfcl-f7-minilm-1110a24 --torch-overlay .local/period-009/torch-cu124
+if ($LASTEXITCODE) { throw "Asset or runtime verification failed" }
+& $EmbeddingPython -B -X utf8 benchmarks/embedding_study/scoring.py all `
+    --run $EmbeddingFreshRun --work $EmbeddingFreshWork --data $EmbeddingInputData
+if ($LASTEXITCODE) { throw "Scoring failed" }
+& $EmbeddingPython -B -X utf8 benchmarks/embedding_study/evidence.py `
+    --run $EmbeddingFreshRun --work $EmbeddingFreshWork --data $EmbeddingInputData
+```
 
 `provenance.py` ではモデル・データの取得マニフェストを現物と照合し、Python実行ファイル、PyTorchのCUDAオーバーレイ、ONNX Runtimeと依存パッケージのインストール記録やネイティブライブラリを指紋付きで記録する。llama.cppのバイナリ指紋はrunの `configs/environment.json` にある。
 
@@ -29,6 +63,8 @@ $EmbeddingRun = "runs/period-009-embedding-20261129"
 計時の完了後、残りの品質用ベクトルはCPUとGPUで各1構成ずつ並行収集する。品質収集の設定では実行デバイスと同時に使ったデバイスを記録する。
 
 品質収集では入力群を切り替える際に接続を張り直す。要求中にTCP接続が切れた場合は、保存位置を進める前に同じ入力を1回再送する。収集を再開する場合は、すでに完成した入力群のベクトルと指紋を利用する。
+
+開始時のソース一式の指紋は[ソースマニフェスト](../../runs/period-009-embedding-20261129/source-manifest.json)にある。後半の収集では各起動記録の `collector_sha256` が実行時の `collect.py` の指紋。デバイス別の並行収集を導入した `bc53b536123b` と、接続切断の再送を導入した `21baa253998a` のどちらかに一致する。MiniCPMの再開時に照合したベクトルと起動記録は[中断と再開の記録](../../runs/period-009-embedding-20261129/configs/quality_recovery.json)に残した。
 
 ## データの出典とライセンス表示
 

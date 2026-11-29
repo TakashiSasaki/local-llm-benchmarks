@@ -51,4 +51,4 @@ BM25は同言語3条件で採点した。768次元と256次元の言語間平均
 
 768次元のEmbeddingGemma 2とMiniCPMの平均差は、同言語で+0.8582（95%信頼区間 0.8427〜0.8735）、言語間で+0.9052（0.8908〜0.9188）だった。
 
-検索上位100件のIDと得点、固定候補、正解ラベル、集計結果を[第9期のrun](../../../runs/period-009-embedding-20261129/manifest.json)に保存した。FastEmbedの英語・中国語MIRACLとBelebeleは収集中。[再現手順](../REPRODUCE.md)
+検索上位100件のIDと得点、固定候補、正解ラベル、集計結果を[第9期のrun](../../../runs/period-009-embedding-20261129/manifest.json)に保存した。FastEmbedの英語・中国語MIRACLとBelebeleは[最終結果](RESULTS.md)に収録した。[再現手順](../REPRODUCE.md)

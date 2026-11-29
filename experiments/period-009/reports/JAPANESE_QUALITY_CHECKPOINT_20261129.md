@@ -40,4 +40,4 @@ MiniLMの2構成は797問すべてで上位10件の文書と順序が一致し�
 
 MiniLMをCPUで動かし、JAQKETとMIRACL日本語の質問・文書から32件を再埋め込みした。保存済みの行位置とベクトルを突き合わせた最大絶対差は1.42×10⁻⁷だった。[抽出したIDと照合値](../../../runs/period-009-embedding-20261129/summaries/minilm_order_spotcheck.json)
 
-同言語のBM25は、FAQ・JAQKET・MIRACLの3言語・Belebeleの3言語の計8条件で集計した。検索の上位100件、JSTSの全ペアのスコア、入力とベクトルの指紋を[第9期のrun](../../../runs/period-009-embedding-20261129/manifest.json)に保存した。この時点の順位表とラベルを固定版データのID、正解、候補集合と照合した。残るモデル・言語条件のベクトルは収集中。
+同言語のBM25は、FAQ・JAQKET・MIRACLの3言語・Belebeleの3言語の計8条件で集計した。検索の上位100件、JSTSの全ペアのスコア、入力とベクトルの指紋を[第9期のrun](../../../runs/period-009-embedding-20261129/manifest.json)に保存した。この時点の順位表とラベルを固定版データのID、正解、候補集合と照合した。[全条件の最終結果](RESULTS.md)

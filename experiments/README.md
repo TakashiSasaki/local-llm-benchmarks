@@ -7,7 +7,7 @@
 | period-006 | open | [tufa15でのQwen3.6-35B-A3B 64K配置実験](period-006/README.md) | — |
 | period-007 | 計画作成済み | [tufa15でのQwen3.6とGemma 4 E4B 2構成の速度・メモリ比較](period-007/PLAN.md) | — |
 | period-008 | open | [同じ3構成の解答精度比較](period-008/README.md) | — |
-| period-009 | 測定中 | [MiniCPM5-1B、EmbeddingGemma 2、MiniLMの多言語埋め込み比較](period-009/PLAN.md) | [日本語FAQの先行結果](period-009/reports/FAQ_CHECKPOINT_20261129.md) |
+| period-009 | 2026-11-30測定完了 | [埋め込みの品質・速度・メモリ比較](period-009/reports/RESULTS.md) / [再現手順](period-009/REPRODUCE.md) | — |
 
 `period-001/`は今回までの閉鎖記録です。`recipe/`に当時の維持管理コード・設定・手順を保存し、`models/`に固定revisionとSHA-256を持つ入手用manifestをまとめています。モデルウェイトとランタイムバイナリは含みません。
 
