@@ -238,7 +238,8 @@ def runtime_logs(work):
             for number, line in enumerate(stream):
                 if number >= 600:
                     break
-                if re.search(r"offload|pooling.type|n_ctx_per_seq|n_ubatch|n_batch|using device", line):
+                if re.search(r"offload|pooling.type|n_ctx_per_seq|n_ctx_slot|n_slots|n_threads|"
+                             r"n_ubatch|n_batch|using device|model loaded", line):
                     observed.append(line.strip())
         result[path.name] = {"sha256": digest(path), "bytes": path.stat().st_size, "observed": observed}
     return result

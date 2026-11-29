@@ -31,9 +31,12 @@ MiniCPM5-1BのJAQKET文書を保存したあと、入力群の切り替え時に
 | EmbeddingGemma 2・256次元 | 0.5943 | 0.8277 |
 | MiniCPM5-1B Q4_K_M | 0.0484 | 0.1719 |
 | MiniLM・Sentence Transformers | 0.0501 | 0.1533 |
+| MiniLM・FastEmbed | 0.0501 | 0.1533 |
 | 文字2-gram BM25 | 0.2994 | 0.5690 |
 
 768次元のEmbeddingGemma 2とBM25のnDCG@10の差は+0.3163（95%信頼区間 0.2882〜0.3438）。768次元と256次元の差は+0.0215（95%信頼区間 0.0127〜0.0301）、MiniLMとの差は+0.5656（95%信頼区間 0.5397〜0.5912）だった。
+
+MiniLMの2構成は797問すべてで上位10件の文書と順序が一致した。nDCG@10の差と95%区間は0だった。
 
 MiniLMをCPUで動かし、JAQKETとMIRACL日本語の質問・文書から32件を再埋め込みした。保存済みの行位置とベクトルを突き合わせた最大絶対差は1.42×10⁻⁷だった。[抽出したIDと照合値](../../../runs/period-009-embedding-20261129/summaries/minilm_order_spotcheck.json)
 
