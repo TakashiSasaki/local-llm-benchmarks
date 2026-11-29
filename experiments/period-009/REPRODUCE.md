@@ -22,7 +22,7 @@ $EmbeddingRun = "runs/period-009-embedding-20261129"
 
 `collect.py all` に実行バイナリのディレクトリ、モデルのディレクトリ、MiniLMのローカルスナップショット、入力キャッシュ、取得マニフェスト、作業ディレクトリ、runとPyTorch CUDAのオーバーレイを指定する。`--help` に引数を記載した。`prepare`、`timing`、`quality` は個別に実行できる。計時は入力準備と品質収集のプロセスが終了してから行う。入力条件と取得済みベクトルが一致する品質グループは同じrun内で再利用できる。日本語FAQ以降のMiniLMの品質収集ではパディングを減らすため入力をトークン数順にまとめ、ベクトルを元のデータセット順で保存する。
 
-ベクトル収集後は `scoring.py all --run <run> --work <work> --data <data>` で順位を保存して集計する。`evidence.py --run <run> --work <work>` は保存データから再度集計し、入力・ベクトルのハッシュ、全条件の行数・指標を照合して比較表を生成する。
+ベクトル収集後は `scoring.py all --run <run> --work <work> --data <data>` で順位を保存して集計する。`evidence.py --run <run> --work <work>` は保存データから再度集計し、入力・ベクトルのハッシュ、全条件の行数・指標を照合して比較表を生成する。順位表の文書ID、MIRACLの候補集合、JSTSと検索の正解ラベルも固定版データと照合する。データを別の場所に置いた場合は `--data` を使う。
 
 `evidence.py --run <run> --work <work> --inputs-only --data <data>` は各行のID・順番と共通の長さに切り詰めた原文を固定版データと照合し、成形済みテキスト・トークン数・ファイル指紋を検証する。最終照合では `configs/prepared_inputs.json` と実際に各モデルが使用した入力の指紋を照合する。
 

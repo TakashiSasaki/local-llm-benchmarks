@@ -2,6 +2,7 @@
 import argparse
 from collections import defaultdict
 import json
+from math import isfinite
 from pathlib import Path
 import re
 
@@ -23,6 +24,56 @@ GROUPS = {
 }
 
 
+def audit_source_scores(run, groups, tasks, sts):
+    expected = {
+        (task.id, qid): ({doc: value for doc, value in rel.items() if value > 0},
+                         (task.clusters or {}).get(qid))
+        for task in tasks for qid, rel in task.qrels.items()
+    }
+    label_count = len(expected)
+    for row in jsonl(run / "raw/relevance.jsonl.gz"):
+        key = row["task"], row["id"]
+        if expected.pop(key, None) != (row["positive"], row["cluster"]):
+            raise ValueError(f"Unexpected relevance or resampling labels for {key}")
+    if expected:
+        raise ValueError("Missing relevance labels from the fixed inputs")
+
+    task_by_id = {task.id: task for task in tasks}
+    rank_count = 0
+    for path in sorted((run / "raw/ranks").glob("*/*.jsonl.gz")):
+        task = task_by_id[path.name.removesuffix(".jsonl.gz")]
+        seen = set()
+        corpus = groups[task.corpus].keys()
+        for row in jsonl(path):
+            qid, rank = row["id"], row["rank"]
+            if qid in seen or qid not in task.qrels:
+                raise ValueError(f"Unexpected or duplicate query in {path.name}/{qid}")
+            seen.add(qid)
+            doc_ids = {doc for doc, _ in rank}
+            if len(rank) != 100 or len(doc_ids) != 100 or not doc_ids <= corpus:
+                raise ValueError(f"Invalid top-100 document IDs in {path.name}/{qid}")
+            if task.candidates is not None and doc_ids != set(task.candidates[qid]):
+                raise ValueError(f"Wrong reranking candidate set in {path.name}/{qid}")
+            if not all(isfinite(value) for _, value in rank) or rank != sorted(rank, key=lambda p: (-p[1], p[0])):
+                raise ValueError(f"Invalid scores or rank order in {path.name}/{qid}")
+        if seen != task.qrels.keys():
+            raise ValueError(f"Missing ranked queries in {path}")
+        rank_count += len(seen)
+
+    pair_count = 0
+    for path in sorted((run / "raw/sts").glob("*.jsonl.gz")):
+        remaining = dict(sts)
+        for row in jsonl(path):
+            if row["id"] not in remaining or remaining.pop(row["id"]) != row["human"]:
+                raise ValueError(f"Unexpected JSTS pair or label in {path.name}/{row['id']}")
+            if not -1.000001 <= row["cosine"] <= 1.000001:
+                raise ValueError(f"Invalid cosine in {path.name}/{row['id']}")
+        if remaining:
+            raise ValueError(f"Missing JSTS pairs in {path}")
+        pair_count += len(sts)
+    return {"relevance_rows": label_count, "rank_rows": rank_count, "sts_rows": pair_count}
+
+
 def audit_raw(run, work, scores):
     labels = scores["quality"]
     for variant in (*MODES, "gemma256"):
@@ -31,16 +82,6 @@ def audit_raw(run, work, scores):
         for task, size in TASKS.items():
             if labels["retrieval"][variant][task]["queries"] != size:
                 raise ValueError(f"Wrong evaluation population for {variant}/{task}")
-            count = 0
-            for row in jsonl(run / "raw/ranks" / variant / f"{task}.jsonl.gz"):
-                count += 1
-                rank = row["rank"]
-                if len(rank) != 100 or len({cid for cid, _ in rank}) != 100:
-                    raise ValueError(f"Incomplete rank array for {variant}/{task}/{row['id']}")
-                if rank != sorted(rank, key=lambda pair: (-pair[1], pair[0])):
-                    raise ValueError(f"Rank ordering changed for {variant}/{task}/{row['id']}")
-            if count != size:
-                raise ValueError(f"Wrong raw record count for {variant}/{task}")
         if labels["jsts"][variant]["pairs"] != 1457:
             raise ValueError(f"Incomplete JSTS: {variant}")
     eligible = {task for task in TASKS if not task.startswith("belebele-") or task.split("-")[1] == task.split("-")[2]}
@@ -210,14 +251,12 @@ def main():
     p.add_argument("--work", type=Path, required=True)
     p.add_argument("--inputs-only", action="store_true",
                    help="verify prepared rows against the pinned dataset files before the final audit")
-    p.add_argument("--data", type=Path, help="pinned dataset cache for --inputs-only")
+    p.add_argument("--data", type=Path, help="pinned dataset cache, defaults to WORK/data")
     args = p.parse_args()
     validate_run(args.run)
     input_manifest = args.run / "configs/prepared_inputs.json"
     if args.inputs_only:
-        if args.data is None:
-            p.error("--inputs-only requires --data")
-        groups, _, _ = read_tasks(args.data)
+        groups, _, _ = read_tasks(args.data or args.work / "data")
         inputs = inspect_prepared(args.work, groups)
         if input_manifest.is_file() and load(input_manifest) != inputs:
             raise ValueError("Prepared files differ from the input manifest")
@@ -229,6 +268,7 @@ def main():
     if json.dumps(score, sort_keys=True) != json.dumps(load(args.run / "summaries/aggregate.json"), sort_keys=True):
         raise ValueError("Regenerated tables differ from the saved aggregate")
     inputs = audit_raw(args.run, args.work, score)
+    ranks_checked = audit_source_scores(args.run, *read_tasks(args.data or args.work / "data"))
     if input_manifest.is_file() and load(input_manifest) != inputs:
         raise ValueError("Prepared files differ from the input manifest")
     if not input_manifest.is_file():
@@ -237,6 +277,7 @@ def main():
     save(args.run / "configs/runtime_logs.json", runtime_logs(args.work))
     (args.run / "summaries/tables.md").write_text(render(score), encoding="utf-8")
     print("Reaggregated the raw results and verified the full input and ranking matrix")
+    print(json.dumps(ranks_checked))
 
 
 if __name__ == "__main__":
