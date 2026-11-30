@@ -26,3 +26,7 @@ MiniLMからMiniCPMを引いた差は、日本語FAQが+0.0361（対応あり95%
 | 文字2-gram BM25 | 0.4885 | — | 0.2301 |
 
 MiniLMからMiniCPMを引いた差は、JAQKETが+0.0087（対応あり95%信頼区間 +0.0040〜+0.0140）、JSTSが+0.0798（+0.0418〜+0.1178）、MIRACL英語が+0.3735（+0.3490〜+0.3982）。この段階の順位31,584行、JSTS 2,914行、関連度ラベル13,120行を固定データと照合した。[ベクトルの照合結果](../../../runs/period-010-matched-embeddings-20261130/summaries/local-jaqket-checkpoint-audit.json)
+
+## MiniCPMの全条件
+
+MiniCPMのMIRACL nDCG@10は、日本語0.0436、英語0.0718、中国語0.0696、3言語平均0.0617だった。同じ候補に対するBM25の3言語平均は0.2366で、MiniCPMとの差は+0.1750（対応あり95%信頼区間 +0.1600〜+0.1897）。MiniCPMの全18入力群で共通入力、再計算した位置、再利用した位置とベクトルを照合した。確定済み順位は32,772行になった。[MiniCPM全入力群の照合](../../../runs/period-010-matched-embeddings-20261130/summaries/local-minicpm-audit.json)
