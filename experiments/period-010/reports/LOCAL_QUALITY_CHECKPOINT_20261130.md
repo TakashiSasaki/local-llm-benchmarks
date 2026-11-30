@@ -30,3 +30,11 @@ MiniLMからMiniCPMを引いた差は、JAQKETが+0.0087（対応あり95%信頼
 ## MiniCPMの全条件
 
 MiniCPMのMIRACL nDCG@10は、日本語0.0436、英語0.0718、中国語0.0696、3言語平均0.0617だった。同じ候補に対するBM25の3言語平均は0.2366で、MiniCPMとの差は+0.1750（対応あり95%信頼区間 +0.1600〜+0.1897）。MiniCPMの全18入力群で共通入力、再計算した位置、再利用した位置とベクトルを照合した。確定済み順位は32,772行になった。[MiniCPM全入力群の照合](../../../runs/period-010-matched-embeddings-20261130/summaries/local-minicpm-audit.json)
+
+## Sentence Transformersの全条件とEmbeddingGemma 2の初回集計
+
+Sentence Transformers版MiniLMのMIRACL nDCG@10は、日本語0.0499、英語0.4453、中国語0.0617、3言語平均0.1856だった。MiniCPMとの差は+0.1240（対応あり95%信頼区間 +0.1130〜+0.1349）。
+
+EmbeddingGemma 2 Q8_0（GPU、768次元）は、日本語FAQが0.6171、Belebeleの同言語3方向平均が0.9408、言語間6方向平均が0.9218だった。FAQではBM25より+0.0215（+0.0065〜+0.0362）、Belebele言語間平均ではSentence Transformers版MiniLMより+0.8078（+0.7901〜+0.8252）だった。
+
+Sentence Transformers版MiniLMの全18入力群とEmbeddingGemma 2のFAQ・Belebeleの8入力群でベクトルの行順と値を照合した。順位44,108行とJSTS 2,914行を固定データと照合した。[ベクトルの照合結果](../../../runs/period-010-matched-embeddings-20261130/summaries/local-minilm-gemma-checkpoint-audit.json)
