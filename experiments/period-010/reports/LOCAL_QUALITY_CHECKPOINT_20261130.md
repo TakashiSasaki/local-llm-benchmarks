@@ -38,3 +38,11 @@ Sentence Transformers版MiniLMのMIRACL nDCG@10は、日本語0.0499、英語0.4
 EmbeddingGemma 2 Q8_0（GPU、768次元）は、日本語FAQが0.6171、Belebeleの同言語3方向平均が0.9408、言語間6方向平均が0.9218だった。FAQではBM25より+0.0215（+0.0065〜+0.0362）、Belebele言語間平均ではSentence Transformers版MiniLMより+0.8078（+0.7901〜+0.8252）だった。
 
 Sentence Transformers版MiniLMの全18入力群とEmbeddingGemma 2のFAQ・Belebeleの8入力群でベクトルの行順と値を照合した。順位44,108行とJSTS 2,914行を固定データと照合した。[ベクトルの照合結果](../../../runs/period-010-matched-embeddings-20261130/summaries/local-minilm-gemma-checkpoint-audit.json)
+
+## EmbeddingGemma 2の全条件とFastEmbedの初回集計
+
+EmbeddingGemma 2のJAQKETはnDCG@10が0.5861、JSTSはSpearman順位相関が0.8579だった。MIRACLのnDCG@10は日本語0.6127、英語0.5873、中国語0.5108で、3言語平均は0.5703だった。BM25との差はJAQKETで+0.0976（対応あり95%信頼区間 +0.0752〜+0.1197）、MIRACLの3言語平均で+0.3336（+0.3158〜+0.3516）。
+
+FastEmbed版MiniLMのnDCG@10は、日本語FAQが0.1130、Belebeleの同言語3方向平均が0.4124、言語間6方向平均が0.1140だった。これら3指標のSentence Transformers版との差はいずれも0。ここまでの10,148問分のうち、上位10件の文書集合は10,147問分、並び順は10,145問分で一致した。
+
+EmbeddingGemma 2の全18入力群とFastEmbedのFAQ・Belebeleの8入力群でベクトルの行順と値を照合した。順位57,228行、JSTS 4,371行、関連度ラベル13,120行を固定データと照合した。[ベクトルの照合結果](../../../runs/period-010-matched-embeddings-20261130/summaries/local-gemma-fastembed-checkpoint-audit.json)
