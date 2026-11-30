@@ -36,4 +36,4 @@ tufa15からOpenAIの `text-embedding-3-small` と `text-embedding-3-large` を�
 
 表は米ドル建てで、予備試行、再送、税を除く。実行前の予算目安はBatch併用で$5、通常APIのみで$10とし、実行時に確定した入力トークン数とAPI使用量を照合する。
 
-共通入力の確定時にローカル4構成の上限も再検証した。106,810行を短縮した結果、重複除去後は282,461入力、1モデル当たり50,014,869トークンになった。上表の桁数では見積もりは同じ。[入力群ごとの検証記録](../../runs/period-010-matched-embeddings-20261130/configs/matched-inputs.json)
+共通入力の確定時にローカル4構成の上限も再検証した。106,810行を短縮した結果、重複除去後は282,461入力、1モデル当たり50,014,869トークンになった。上表の桁数では見積もりは同じ。重複除去した原文の集合と、298,194行分の評価IDから原文への対応のSHA-256を保存した。収集後に同じ入力集合とID対応に基づいて全行を復元できるかを照合する。[入力群ごとの検証記録](../../runs/period-010-matched-embeddings-20261130/configs/matched-inputs.json) · [品質評価の重複除去とID対応](../../runs/period-010-matched-embeddings-20261130/configs/openai-quality-input-accounting.json)
