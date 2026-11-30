@@ -1,6 +1,6 @@
 # tufa15のローカル埋め込みとOpenAI APIの比較
 
-第10期。共通の256トークン入力でローカル4構成を計測した。OpenAIの品質評価はBatch API、速度は同期APIで測る。[ローカル4構成の結果](reports/LOCAL_RESULTS.md) · [実験計画](PLAN.md) · [ローカル計時結果](reports/LOCAL_TIMING_20261130.md) · [ローカル品質の途中集計](reports/LOCAL_QUALITY_CHECKPOINT_20261130.md) · [runマニフェスト](../../runs/period-010-matched-embeddings-20261130/manifest.json)
+第10期。共通の256トークン入力で、ローカル4構成とOpenAIの埋め込み2モデルを比較した。OpenAIの品質はBatch API、速度は通常APIで測定した。[最終結果](reports/RESULTS.md) · [全比較表](../../runs/period-010-matched-embeddings-20261130/summaries/tables.md) · [実験計画](PLAN.md) · [ローカル4構成の結果](reports/LOCAL_RESULTS.md) · [runマニフェスト](../../runs/period-010-matched-embeddings-20261130/manifest.json)
 
 ## ローカル対照の再現
 

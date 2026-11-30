@@ -4,9 +4,12 @@ import argparse
 from collections import Counter
 from decimal import Decimal
 import gzip
+import hashlib
 import json
 import math
 from pathlib import Path
+
+import numpy as np
 
 from datasets import read_tasks
 from evidence import TASKS, audit_source_scores
@@ -122,10 +125,122 @@ def metered_cost(run):
     return dict(result, total_metered_usd=format(total, "f"))
 
 
+def vector_audit(run, work):
+    cloud = work / "openai"
+    receipt = load(run / "configs/openai-quality-input-accounting.json")
+    input_groups = {}
+    for group, expected in receipt["groups"].items():
+        hashes = []
+        fingerprint = hashlib.sha256()
+        for row in usage_rows(work / "prepared" / f"{group}.jsonl.gz"):
+            value = hashlib.sha256(row["rendered"]["minilm"].encode()).hexdigest()
+            hashes.append(value)
+            line = json.dumps([row["id"], value], separators=(",", ":")) + "\n"
+            fingerprint.update(line.encode("ascii"))
+        if len(hashes) != expected["logical_rows"] or fingerprint.hexdigest() != expected["id_to_text_sha256"]:
+            raise ValueError(f"Evaluation row order changed: {group}")
+        input_groups[group] = hashes
+    distinct = sorted({value for hashes in input_groups.values() for value in hashes})
+    if hashlib.sha256(b"".join(map(bytes.fromhex, distinct))).hexdigest() != receipt["distinct_input_sha256"]:
+        raise ValueError("Distinct corpus fingerprint changed")
+    positions = {value: slot for slot, value in enumerate(distinct)}
+    expected_indices = {group: np.asarray([positions[value] for value in values], dtype=np.int32)
+                        for group, values in input_groups.items()}
+    for group, index in expected_indices.items():
+        if not np.array_equal(index, np.load(cloud / "index" / f"{group}.npy")):
+            raise ValueError(f"Persisted index differs from verified source IDs: {group}")
+    result = {}
+    for model in API_MODELS:
+        unique = np.load(cloud / "unique" / f"{model}.npy", mmap_mode="r")
+        count = 0
+        for p in sorted((run / "raw/openai-batch" / model).glob("*-usage.jsonl.gz")):
+            for row in usage_rows(p):
+                if row["http_status"] != 200:
+                    continue
+                start, end = row["index_range"]
+                if hashlib.sha256(unique[start:end].tobytes()).hexdigest() != row["vectors_sha256"]:
+                    raise ValueError(f"Unique vector bytes changed: {model}/{row['custom_id']}")
+                count += end - start
+        if count != len(distinct) or len(unique) != count:
+            raise ValueError(f"Incorrect number of verified unique vectors for {model}")
+        for group, index in expected_indices.items():
+            restored = np.load(work / "vectors" / model / f"{group}.npy", mmap_mode="r")
+            if restored.shape != (len(index), unique.shape[1]) or restored.dtype != unique.dtype:
+                raise ValueError(f"Unexpected materialized array: {model}/{group}")
+            for start in range(0, len(index), 4096):
+                end = start + 4096
+                if not np.array_equal(restored[start:end], unique[index[start:end]]):
+                    raise ValueError(f"Materialized row values changed: {model}/{group}/{start}")
+        result[model] = {"verified_unique_rows": count, "restored_groups": len(expected_indices),
+                         "verified_logical_rows": sum(map(len, expected_indices.values())), "dimensions": unique.shape[1]}
+    return result
+
+
+def tables(aggregate, cost):
+    quality = aggregate["quality"]
+    models = ["gemma", "minicpm", "minilm", "fastembed", *API_MODELS, "bm25"]
+    title = {"gemma": "EmbeddingGemma 2 Q8_0", "minicpm": "MiniCPM5-1B Q4_K_M",
+             "minilm": "MiniLM / Sentence Transformers", "fastembed": "MiniLM / FastEmbed", "bm25": "文字2-gram BM25"}
+    lines = ["# 第10期の比較表", "", "## 固定評価データでの品質", "",
+             "検索はnDCG@10、JSTSはSpearman順位相関。MIRACLの日英中とBelebeleの言語方向は等重みで平均した。", "",
+             "| モデル | 日本語FAQ | JAQKET | JSTS | MIRACL 3言語 | Belebele同言語 | Belebele言語間 |",
+             "| --- | ---: | ---: | ---: | ---: | ---: | ---: |"]
+    for model in models:
+        retrieval, groups = quality["retrieval"][model], quality["language_macro"][model]
+        values = [retrieval["faq"]["ndcg_at_10"], retrieval["jaqket"]["ndcg_at_10"],
+                  quality["jsts"].get(model, {}).get("spearman"),
+                  *(groups.get(name) for name in ("miracl", "belebele_same", "belebele_cross"))]
+        lines.append("| " + " | ".join([title.get(model, model), *["—" if n is None else f"{n:.4f}" for n in values]]) + " |")
+
+    def interval(contrasts, left, right):
+        a, b = sorted((left, right))
+        sample = contrasts[a + "-" + b]
+        low, high = sample["ci95"]
+        mid = sample["delta"]
+        if left != a:
+            mid, low, high = -mid, -high, -low
+        return f"{mid:+.4f} [{low:+.4f}, {high:+.4f}]"
+
+    small, large = API_MODELS
+    contrasts = quality["retrieval_differences"]
+    grouped = quality["language_macro_differences"]
+    lines += ["", "## 品質差と対応あり95%信頼区間", "",
+              "同じ評価例での差を10,000回のブートストラップで推定した。角括弧内は95%信頼区間。", "",
+              "| 評価 | large − small | small − EmbeddingGemma 2 | large − EmbeddingGemma 2 |",
+              "| --- | --- | --- | --- |"]
+    for label, results in (("日本語FAQ", contrasts["faq"]), ("JAQKET", contrasts["jaqket"]),
+                           ("JSTS", quality["jsts_differences"]), ("MIRACL 3言語", grouped["miracl"]),
+                           ("Belebele同言語", grouped["belebele_same"]), ("Belebele言語間", grouped["belebele_cross"])):
+        values = [interval(results, left, right) for left, right in ((large, small), (small, "gemma"), (large, "gemma"))]
+        lines.append("| " + " | ".join([label, *values]) + " |")
+    lines += ["", "## 単件応答と一括処理量", "",
+              "単件p50、p95と8文書バッチの処理量は各試行の指標を3試行で中央値化した。API行のRAMはtufa15側のクライアントRSS。", "",
+              "| 実行構成 | 単件p50 ms | 単件p95 ms | 文書/秒 | ピークRSS MiB | VRAM増分 MiB |",
+              "| --- | ---: | ---: | ---: | ---: | ---: |"]
+    for condition, row in aggregate["timing"].items():
+        model, device = condition.rsplit("-", 1)
+        values = row["median"]
+        rss = values["peak_client_rss_mib"] if device == "api" else values["peak_process_rss_mib"]
+        vram = "—" if device == "api" else f"{values['peak_gpu_delta_mib']:.2f}"
+        lines.append(f"| {title.get(model, model)} / {device} | {values['single_p50_ms']:.2f} | "
+                     f"{values['single_p95_ms']:.2f} | {values['documents_s']:.2f} | {rss:.2f} | {vram} |")
+    lines += ["", "## API使用量と料金", "",
+              "APIが返した入力トークン数に公開単価を適用した。税・クレジット適用前の金額を示す。", "",
+              "| モデル | Batch入力トークン | Batch料金 USD | 同期入力トークン | 同期料金 USD |",
+              "| --- | ---: | ---: | ---: | ---: |"]
+    for model, model_usage in cost["models"].items():
+        batch, sync = model_usage["batch"], model_usage["synchronous"]
+        lines.append(f"| {model} | {batch['input_tokens']:,} | {Decimal(batch['metered_usd']):.6f} | "
+                     f"{sync['input_tokens']:,} | {Decimal(sync['metered_usd']):.6f} |")
+    lines += ["", f"合計 **{Decimal(cost['total_metered_usd']):.6f} USD**。", ""]
+    return "\n".join(lines)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--run", required=True, type=Path)
     p.add_argument("--data", required=True, type=Path)
+    p.add_argument("--verify-vectors-from", type=Path)
     args = p.parse_args()
     groups, tasks, sts = read_tasks(args.data)
     audit = audit_source_scores(args.run, groups, tasks, sts)
@@ -140,6 +255,9 @@ def main():
     cost = metered_cost(args.run)
     save(args.run / "summaries/openai-score-audit.json", audit)
     save(args.run / "summaries/openai-api-usage.json", cost)
+    (args.run / "summaries/tables.md").write_text(tables(aggregate, cost), encoding="utf-8", newline="\n")
+    if args.verify_vectors_from:
+        save(args.run / "summaries/openai-vector-audit.json", vector_audit(args.run, args.verify_vectors_from))
     print(json.dumps({"quality": audit, "metered_usd": cost["total_metered_usd"]}))
 
 
