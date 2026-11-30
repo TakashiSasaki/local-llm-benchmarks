@@ -1,10 +1,10 @@
 # tufa15とOpenAI APIの埋め込み比較計画
 
-2026年11月30日。OpenAIの `text-embedding-3-small`（既定1,536次元）と `text-embedding-3-large`（既定3,072次元）を、第9期のローカル4構成と比較する。比較元は第9期の確定コミット `cf29e3c88d3c50d62e9ef59235669d44d7354387`。推論を実施するときに新しい期とrunを登録する。[第9期の計画](../period-009/PLAN.md) · [第9期の確定結果](../period-009/reports/RESULTS.md) · [OpenAI公式の埋め込みガイド](https://developers.openai.com/api/docs/guides/embeddings)
+2026年11月30日。OpenAIの `text-embedding-3-small`（既定1,536次元）と `text-embedding-3-large`（既定3,072次元）を、第9期のローカル4構成と比較する。比較元は第9期の確定コミット `cf29e3c88d3c50d62e9ef59235669d44d7354387`。新規測定と共通入力は第10期のrunに記録する。[第9期の計画](../period-009/PLAN.md) · [第9期の確定結果](../period-009/reports/RESULTS.md) · [第10期のrun](../../runs/period-010-matched-embeddings-20261130/manifest.json) · [OpenAI公式の埋め込みガイド](https://developers.openai.com/api/docs/guides/embeddings)
 
 ## ゴール文
 
-tufa15からOpenAIの `text-embedding-3-small` と `text-embedding-3-large` を取得し、第9期のローカル4構成と、同一の原文範囲・256トークン上限・固定評価データで比較する。日本語FAQ・JAQKET、JSTS、MIRACLの日英中3言語、Belebeleの日・英・簡体字中国語の9方向を評価する。nDCG@10とSpearman順位相関の対応差および95%信頼区間、tufa15からの通信込み応答時間と一括処理量、API実費を記録し、用途ごとに採用する構成を判断する。入力と採点器の指紋、APIおよびローカルの実行条件、順位・計時・使用量の生データを保存し、保存済みデータから比較表を再現できることを確認してコミットする。
+tufa15からOpenAIの `text-embedding-3-small` と `text-embedding-3-large` を使い、第9期のローカル4構成と、同一の原文範囲・256トークン上限・固定評価データで比較する。日本語FAQ・JAQKET、JSTS、MIRACLの日英中3言語、Belebeleの日・英・簡体字中国語の9方向を評価する。品質はBatch APIで収集し、nDCG@10とSpearman順位相関の対応差と95%信頼区間を出す。通常APIではtufa15からの通信込み応答時間と一括処理量を計測する。品質、計時、API実費から用途ごとの採用構成を判断する。入力と採点器の指紋、実行条件、順位・計時・使用量の生データを保存し、保存済みデータから比較表を再現できることを確認してコミットする。
 
 ## 品質を揃える手順
 
