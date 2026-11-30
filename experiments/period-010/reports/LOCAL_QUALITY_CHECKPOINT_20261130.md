@@ -1,0 +1,12 @@
+# ローカル品質の初回集計
+
+2026年11月30日。第10期の共通256トークン入力で、MiniCPM5-1B Q4_K_M（GPU）とMiniLMのSentence Transformers版（CPU）の日本語FAQとBelebeleを採点した。表はnDCG@10。Belebeleは質問から対応段落を探し、同言語3方向と異言語6方向を等重みで集計した。
+
+| 構成 | 日本語FAQ | Belebele 同言語 | Belebele 言語間 |
+| --- | ---: | ---: | ---: |
+| MiniCPM5-1B Q4_K_M | 0.0769 | 0.0774 | 0.0186 |
+| MiniLM・Sentence Transformers | 0.1130 | 0.4124 | 0.1140 |
+
+MiniLMからMiniCPMを引いた差は、日本語FAQが+0.0361（対応あり95%信頼区間 +0.0226〜+0.0497）、Belebele同言語が+0.3349（+0.3178〜+0.3524）、言語間が+0.0954（+0.0818〜+0.1094）。Belebeleの区間は同じ段落IDをまとめて再標本化した。
+
+両構成のFAQ・Belebele各8入力群で、入力とベクトルのSHA-256、元の行順、再埋め込みした行と再利用した行の数値を照合した。順位20,296行と関連度ラベル13,120行を、固定データのID・候補・正例と照合した。この記録は最初に揃った2構成の途中集計。[順位の生データ](../../../runs/period-010-matched-embeddings-20261130/raw/ranks) · [ベクトルの照合結果](../../../runs/period-010-matched-embeddings-20261130/summaries/local-vector-checkpoint-audit.json)
