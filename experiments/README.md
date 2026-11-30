@@ -8,7 +8,7 @@
 | period-007 | 計画作成済み | [tufa15でのQwen3.6とGemma 4 E4B 2構成の速度・メモリ比較](period-007/PLAN.md) | — |
 | period-008 | open | [同じ3構成の解答精度比較](period-008/README.md) | — |
 | period-009 | 2026-11-30測定完了 | [埋め込みの品質・速度・メモリ比較](period-009/reports/RESULTS.md) / [再現手順](period-009/REPRODUCE.md) | — |
-| period-010 | ローカル対照の測定完了 | [OpenAIの埋め込み2モデルと第9期の比較](period-010/README.md) | — |
+| period-010 | 同期計時完了、Batchで品質収集中 | [OpenAIの埋め込み2モデルと第9期の比較](period-010/README.md) | — |
 
 `period-001/`は今回までの閉鎖記録です。`recipe/`に当時の維持管理コード・設定・手順を保存し、`models/`に固定revisionとSHA-256を持つ入手用manifestをまとめています。モデルウェイトとランタイムバイナリは含みません。
 

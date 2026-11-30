@@ -19,6 +19,7 @@ from local_llm_benchmarks.study import load, save
 
 TOP = 100
 DISCOUNT = 1.0 / np.log2(np.arange(2, 12))
+API_MODELS = ("text-embedding-3-small", "text-embedding-3-large")
 
 
 def writer(path, records):
@@ -293,15 +294,24 @@ def summarize_timing(run):
             "single_p50_ms": p50, "single_p95_ms": p95,
             "documents_s": 256 / sum(r["elapsed_s"] for r in doc),
             "document_tokens_s": sum(r["tokens"] for r in doc) / sum(r["elapsed_s"] for r in doc),
-            "startup_s": raw["ready_s"],
-            "peak_gpu_mib": max(r["gpu_used_bytes"] for r in samples) / 2**20,
-            "peak_gpu_delta_mib": (max(r["gpu_used_bytes"] for r in samples) - samples[0]["gpu_used_bytes"]) / 2**20,
-            "peak_process_rss_mib": max(r["process_tree_rss_bytes"] for r in samples) / 2**20,
-            "peak_process_private_mib": max(r["process_tree_private_bytes"] for r in samples) / 2**20,
-            "min_available_ram_mib": min(r["ram_available_bytes"] for r in samples) / 2**20,
         })
+        if raw["device"] == "api":
+            summary.update({
+                "peak_client_rss_mib": max(r["client_rss_bytes"] for r in samples) / 2**20,
+                "measured_request_retries": sum(r["request_attempts"] - 1 for r in single + doc),
+            })
+        else:
+            summary.update({
+                "startup_s": raw["ready_s"],
+                "peak_gpu_mib": max(r["gpu_used_bytes"] for r in samples) / 2**20,
+                "peak_gpu_delta_mib": (max(r["gpu_used_bytes"] for r in samples) - samples[0]["gpu_used_bytes"]) / 2**20,
+                "peak_process_rss_mib": max(r["process_tree_rss_bytes"] for r in samples) / 2**20,
+                "peak_process_private_mib": max(r["process_tree_private_bytes"] for r in samples) / 2**20,
+                "min_available_ram_mib": min(r["ram_available_bytes"] for r in samples) / 2**20,
+            })
     result = {}
-    for key in CONDITIONS:
+    conditions = [*CONDITIONS, *((name, "api") for name in API_MODELS if (name, "api") in observations)]
+    for key in conditions:
         all_trials = observations[key]
         row = {"trials": all_trials}
         valid = [v for v in all_trials if v["status"] == "ok"]
@@ -318,7 +328,7 @@ def main():
     parser.add_argument("--run", type=Path, required=True)
     parser.add_argument("--work", type=Path)
     parser.add_argument("--data", type=Path)
-    parser.add_argument("--variants", nargs="+", choices=(*MODES, "gemma256", "bm25"),
+    parser.add_argument("--variants", nargs="+", choices=(*MODES, "gemma256", "bm25", *API_MODELS),
                         default=[*MODES, "gemma256", "bm25"])
     args = parser.parse_args()
     with threadpool_limits(limits=8):
