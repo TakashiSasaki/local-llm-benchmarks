@@ -10,6 +10,7 @@
 | period-009 | 2026-11-30測定完了 | [埋め込みの品質・速度・メモリ比較](period-009/reports/RESULTS.md) / [再現手順](period-009/REPRODUCE.md) | — |
 | period-010 | 2026-11-30測定完了 | [OpenAIの埋め込み2モデルと第9期の比較](period-010/reports/RESULTS.md) / [再現手順](period-010/README.md) | — |
 | period-011 | 2026-11-30測定完了 | [EmbeddingGemma 2 による語・文の集合の埋め込み](period-011/reports/RESULTS.md) / [順序付きの列の集合と重心の比較](period-011/reports/FAMILY_GEOMETRY.md) / [方式と再現手順](period-011/README.md) | — |
+| period-012 | 2026-12-21測定完了 | [100本のパスと語の列の集合](period-012/README.md) / [測定結果](period-012/reports/RESULTS.md) / [Embedding MCP の検査](period-012/reports/EMBEDDING_MCP.md) | — |
 
 `period-001/`は今回までの閉鎖記録です。`recipe/`に当時の維持管理コード・設定・手順を保存し、`models/`に固定revisionとSHA-256を持つ入手用manifestをまとめています。モデルウェイトとランタイムバイナリは含みません。
 
