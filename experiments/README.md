@@ -1,5 +1,7 @@
 # 実験期ごとの記録
 
+第4期の同時配信と第9〜12期は[埋め込みモデルの専用リポジトリ](../docs/EMBEDDING_MIGRATION.md)に移しました。
+
 | 期 | 状態 | 固定した記録 | Gitタグ |
 | --- | --- | --- | --- |
 | period-001 | 2026-11-01終了 | [再現手順・環境・全結果](period-001/README.md) / [比較ページ](period-001/report.html) | `period-001-2026-11-01-r1` |
@@ -7,10 +9,6 @@
 | period-006 | open | [tufa15でのQwen3.6-35B-A3B 64K配置実験](period-006/README.md) | — |
 | period-007 | 計画作成済み | [tufa15でのQwen3.6とGemma 4 E4B 2構成の速度・メモリ比較](period-007/PLAN.md) | — |
 | period-008 | open | [同じ3構成の解答精度比較](period-008/README.md) | — |
-| period-009 | 2026-11-30測定完了 | [埋め込みの品質・速度・メモリ比較](period-009/reports/RESULTS.md) / [再現手順](period-009/REPRODUCE.md) | — |
-| period-010 | 2026-11-30測定完了 | [OpenAIの埋め込み2モデルと第9期の比較](period-010/reports/RESULTS.md) / [再現手順](period-010/README.md) | — |
-| period-011 | 2026-11-30測定完了 | [EmbeddingGemma 2 による語・文の集合の埋め込み](period-011/reports/RESULTS.md) / [順序付きの列の集合と重心の比較](period-011/reports/FAMILY_GEOMETRY.md) / [方式と再現手順](period-011/README.md) | — |
-| period-012 | 2026-12-21測定完了 | [100本のパスと語の列の集合](period-012/README.md) / [測定結果](period-012/reports/RESULTS.md) / [Embedding MCP の検査](period-012/reports/EMBEDDING_MCP.md) | — |
 
 `period-001/`は今回までの閉鎖記録です。`recipe/`に当時の維持管理コード・設定・手順を保存し、`models/`に固定revisionとSHA-256を持つ入手用manifestをまとめています。モデルウェイトとランタイムバイナリは含みません。
 

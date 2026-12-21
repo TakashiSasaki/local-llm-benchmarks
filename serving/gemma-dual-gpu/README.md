@@ -1,6 +1,6 @@
 # Gemma 4 と EmbeddingGemma 2 の同時配信
 
-llama.cpp b11960 の CUDA 版で、モデルごとのプロセスを1台のルーターから利用します。Gemma 4 E4B IT Q4_K_M 本体と MTP アシスタント、テキスト用 EmbeddingGemma 2 Q8_0 の重みをすべて CUDA0 に配置します。コンテキストは Gemma 4 が65,536トークン（F16 KV）、EmbeddingGemma 2 が2,048トークンです。スロットは各1つです。埋め込み入力は特殊トークンを含めて1件あたり1,024トークンまでです。[測定レポート](../../experiments/period-004/reports/GEMMA_EMBEDDING_DUAL_GPU_ROUTER_20261122.md)
+llama.cpp b11960 の CUDA 版で、モデルごとのプロセスを1台のルーターから利用します。Gemma 4 E4B IT Q4_K_M 本体と MTP アシスタント、テキスト用 EmbeddingGemma 2 Q8_0 の重みをすべて CUDA0 に配置します。コンテキストは Gemma 4 が65,536トークン（F16 KV）、EmbeddingGemma 2 が2,048トークンです。スロットは各1つです。埋め込み入力は特殊トークンを含めて1件あたり1,024トークンまでです。[測定レポートの移転先](../../docs/EMBEDDING_MIGRATION.md)
 
 ## 接続
 
@@ -15,7 +15,7 @@ llama.cpp b11960 の CUDA 版で、モデルごとのプロセスを1台のル�
 
 ## 起動・停止
 
-PowerShell 7.4 以上でリポジトリのルートから実行します。起動前に `18080` と `18081` を解放してください。ワークスペースの `bin\b11960-cuda12.4` にランタイムを、`models` に測定と同じ3つのGGUFを置きます。[ウェイトとSHA-256](../../runs/period-004-gemma-embedding-dual-gpu-router-20261122/configs/model-hashes.json)
+PowerShell 7.4 以上でリポジトリのルートから実行します。起動前に `18080` と `18081` を解放してください。ワークスペースの `bin\b11960-cuda12.4` にランタイムを、`models` に測定と同じ3つのGGUFを置きます。[ウェイトとSHA-256の移転先](../../docs/EMBEDDING_MIGRATION.md) · [運用用テンプレート](models.ini)
 
 ```powershell
 .\serving\gemma-dual-gpu\service.ps1 start

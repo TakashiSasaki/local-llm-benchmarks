@@ -1,6 +1,6 @@
 # Official HumanEval and BFCL study
 
-2026-11-22に Gemma 4 と EmbeddingGemma 2 を全GPUで同時配信し、チャットと埋め込みの競合を測定した。[測定結果](reports/GEMMA_EMBEDDING_DUAL_GPU_ROUTER_20261122.md) · [運用方法](../../serving/gemma-dual-gpu/README.md)
+2026-11-22に Gemma 4 と EmbeddingGemma 2 を全GPUで同時配信し、チャットと埋め込みの競合を測定した。[測定結果の移転先](../../docs/EMBEDDING_MIGRATION.md) · [運用方法](../../serving/gemma-dual-gpu/README.md)
 
 2026-11-19追記：ページ再読・根拠台帳ハーネスによるWeb-search全100問と改善サイクルは、[100問の結果](GEMMA4_LEDGER_WEB100_20261118.md)、[部分表の改善と全件比較](GEMMA4_TABLE_GUIDANCE_CYCLE_20261119.md)、[条件・時点の改善サイクル](GEMMA4_CONSTRAINT_CYCLE_20261119.md)を参照。これらは公式BFCL総合スコアではない。以下の開始時点の記述は履歴として残す。
 

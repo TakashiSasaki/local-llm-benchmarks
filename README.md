@@ -1,5 +1,7 @@
 # Local LLM benchmarks on an 8 GB laptop GPU
 
+**[埋め込みモデルの実験記録の移転先](docs/EMBEDDING_MIGRATION.md)** — 第4期の同時配信と第9〜12期は専用の Git リポジトリで管理します。
+
 **[第1期・第2期の性能比較](reports/period-comparison.md)**: モデル・設定別の全体像、MTP対応8ペア、32K/64Kの長入力・メモリ実測を、比較できる範囲と限界を分けて整理しています。
 
 **第2期は主比較1,600/1,600回答を収集済みです。** [完成結果（8配布物・32条件）](experiments/period-002/reports/completed.html) / [結果Markdown](experiments/period-002/reports/completed.md) / [再現手順とモデル取得](experiments/period-002/REPRODUCE.md)。全体の出力上限到達14件（直近回収分8件）とBFCLの空回答による見かけの成功2件を区別して報告しています。第1期の凍結記録とは分離しています。
